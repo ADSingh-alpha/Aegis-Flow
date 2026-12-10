@@ -157,13 +157,13 @@ function App() {
         <div className="page-content">
           <section className="welcome-row">
             <div>
-              <div className="eyebrow"><span className="pulse-dot" /> LIVE MONITORING</div>
+              <div className="eyebrow"><span className="pulse-dot" /> MONITORING PREVIEW</div>
               <h1>Good morning, Jordan <span className="wave">✳</span></h1>
               <p className="page-subtitle">Here’s what’s happening across your transaction network.</p>
             </div>
             <div className="updated-label">
               <span className="live-indicator" />
-              {overview ? "Stream operational" : "Connecting to stream"}
+              {overview ? "Demo feed connected" : "Connecting to demo API"}
               <button className="date-button" type="button">Today <span>⌄</span></button>
             </div>
           </section>
@@ -174,7 +174,7 @@ function App() {
             <MetricCard
               label="TRANSACTIONS / SEC"
               value={overview ? overview.transactionsPerSecond.toLocaleString() : "—"}
-              change="Live transaction throughput"
+              change="Demo throughput estimate"
               icon="↗"
               tone="mint"
               sparkline="spark-one"
