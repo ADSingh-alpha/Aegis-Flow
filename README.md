@@ -12,7 +12,7 @@ relationship context, and an analyst alert queue together in one workspace.
 
 ## Stack
 
-- **Web:** React, TypeScript, Vite
+- **Web:** React 18, TypeScript, Vite, native WebGL account-network rendering
 - **API:** Node.js, Express, TypeScript
 - **Data store target:** PostgreSQL (starter schema in `database/schema.sql`)
 - **Local orchestration:** npm workspaces
@@ -53,6 +53,10 @@ database/
 - `GET /api/overview` — demo monitoring metrics
 - `GET /api/alerts` — synthetic analyst alert queue
 - `POST /api/alerts/:id/investigate` — update a demo alert's review status in memory
+
+The dashboard's account relationship map is rendered with WebGL and uses
+synthetic nodes and links; it is a visualization prototype, not a live graph
+query or a risk decision.
 
 The current API is an in-memory prototype; the PostgreSQL schema is not yet
 wired into the running application.
