@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import NetworkGraph from "./NetworkGraph";
 
 type Severity = "critical" | "high" | "medium";
 
@@ -224,35 +225,18 @@ function App() {
             <div className="panel flow-panel">
               <div className="panel-heading">
                 <div>
-                  <div className="section-kicker">NETWORK ACTIVITY</div>
-                  <h2>Transaction flow</h2>
+                  <div className="section-kicker">WEBGL RELATIONSHIP MAP</div>
+                  <h2>Account network</h2>
                 </div>
-                <button className="subtle-button" type="button">Last 24 hours <span>⌄</span></button>
+                <span className="graph-live-pill"><i /> DEMO GRAPH</span>
               </div>
-              <div className="chart-summary">
-                <strong>1.28k <span>tx / sec</span></strong>
-                <span className="chart-change">↗ 12.8% <small>vs. yesterday</small></span>
+              <div className="graph-summary">
+                <strong>11 <span>accounts</span></strong>
+                <span className="graph-summary-divider" />
+                <strong>19 <span>observed links</span></strong>
+                <span className="graph-summary-note">Illustrative relationship map</span>
               </div>
-              <div className="chart-wrap" aria-label="Illustrative transaction volume chart">
-                <div className="chart-y-labels"><span>1.5k</span><span>1.0k</span><span>500</span><span>0</span></div>
-                <div className="chart-area">
-                  <div className="chart-gridline line-one" />
-                  <div className="chart-gridline line-two" />
-                  <div className="chart-gridline line-three" />
-                  <svg viewBox="0 0 760 170" preserveAspectRatio="none" role="img" aria-label="Transaction volume trend">
-                    <defs>
-                      <linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stopColor="#52e3bd" stopOpacity=".2" />
-                        <stop offset="100%" stopColor="#52e3bd" stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <path d="M0 123 C28 120 34 95 64 101 S110 128 137 105 S176 79 201 95 S245 115 270 82 S308 98 334 70 S375 78 402 88 S443 65 467 74 S505 106 533 74 S575 90 603 57 S648 76 672 43 S715 57 760 25 L760 170 L0 170 Z" fill="url(#area-fill)" />
-                    <path d="M0 123 C28 120 34 95 64 101 S110 128 137 105 S176 79 201 95 S245 115 270 82 S308 98 334 70 S375 78 402 88 S443 65 467 74 S505 106 533 74 S575 90 603 57 S648 76 672 43 S715 57 760 25" fill="none" stroke="#52e3bd" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-                  </svg>
-                  <div className="chart-x-labels"><span>12 AM</span><span>4 AM</span><span>8 AM</span><span>12 PM</span><span>4 PM</span><span>8 PM</span><span>Now</span></div>
-                </div>
-              </div>
-              <div className="chart-legend"><span><i className="legend-dot transactions" />Transactions</span><span><i className="legend-dot flagged" />Flagged activity</span></div>
+              <NetworkGraph />
             </div>
 
             <div className="panel pattern-panel">

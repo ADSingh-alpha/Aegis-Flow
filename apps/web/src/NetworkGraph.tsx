@@ -75,10 +75,20 @@ function compileShader(gl: WebGLRenderingContext, type: number, source: string):
 }
 
 function createProgram(gl: WebGLRenderingContext): WebGLProgram {
-  const program = gl.createProgram();
-  if (!program) throw new Error("Unable to create a WebGL program.");
   const vertex = compileShader(gl, gl.VERTEX_SHADER, vertexShader);
-  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentShader);
+  let fragment: WebGLShader;
+  try {
+    fragment = compileShader(gl, gl.FRAGMENT_SHADER, fragmentShader);
+  } catch (error) {
+    gl.deleteShader(vertex);
+    throw error;
+  }
+  const program = gl.createProgram();
+  if (!program) {
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    throw new Error("Unable to create a WebGL program.");
+  }
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
@@ -142,8 +152,7 @@ export default function NetworkGraph() {
         toClipSpace(end.x), toClipSpace(end.y, true),
       ];
     }));
-    const pointBuffer = new Float32Array(nodes.length * 7);
-    let frame = 0;
+    const pointBuffer = new Float32Array(nodes.length * 14);
     let animationFrame = 0;
     let disposed = false;
 
@@ -165,7 +174,6 @@ export default function NetworkGraph() {
 
     const draw = (time: number) => {
       if (disposed) return;
-      frame += 1;
       resize();
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -185,7 +193,7 @@ export default function NetworkGraph() {
       nodes.forEach((node, index) => {
         const [red, green, blue] = riskColors[node.risk];
         const pulse = node.risk === "critical" ? 0.82 + Math.sin(time / 420) * 0.18 : 1;
-        const offset = index * 7;
+        const offset = index * 14;
         pointBuffer.set([
           toClipSpace(node.x), toClipSpace(node.y, true),
           red, green, blue, node.risk === "critical" ? 0.2 : 0.12, (node.risk === "critical" ? 30 : 22) * pulse,
@@ -206,8 +214,7 @@ export default function NetworkGraph() {
       gl.uniform1f(roundLocation, 1);
       gl.drawArrays(gl.POINTS, 0, nodes.length * 2);
 
-      if (frame % 2 === 0) animationFrame = window.requestAnimationFrame(draw);
-      else animationFrame = window.requestAnimationFrame(draw);
+      animationFrame = window.requestAnimationFrame(draw);
     };
 
     animationFrame = window.requestAnimationFrame(draw);
