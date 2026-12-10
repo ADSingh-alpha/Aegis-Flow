@@ -49,6 +49,8 @@ function App() {
   const [query, setQuery] = useState("");
   const [section, setSection] = useState<Section>("Overview");
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+  const [updatingAlert, setUpdatingAlert] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -88,13 +90,26 @@ function App() {
     });
   }, [alerts, filter, query]);
 
-  const updateStatus = (alert: Alert) => {
-    setAlerts((current) =>
-      current.map((item) =>
-        item.id === alert.id ? { ...item, status: "investigating" } : item,
-      ),
-    );
-    setSelectedAlert({ ...alert, status: "investigating" });
+  const updateStatus = async (alert: Alert) => {
+    setUpdatingAlert(alert.id);
+    setActionError("");
+    try {
+      const response = await fetch(`/api/alerts/${encodeURIComponent(alert.id)}/investigate`, {
+        method: "POST",
+      });
+      if (!response.ok) {
+        throw new Error("The alert could not be updated.");
+      }
+      const updatedAlert = (await response.json()) as Alert;
+      setAlerts((current) =>
+        current.map((item) => item.id === updatedAlert.id ? updatedAlert : item),
+      );
+      setSelectedAlert(updatedAlert);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "The alert could not be updated.");
+    } finally {
+      setUpdatingAlert(null);
+    }
   };
 
   return (
@@ -340,6 +355,7 @@ function App() {
               <button className="modal-close" aria-label="Close alert details" onClick={() => setSelectedAlert(null)} type="button">×</button>
             </div>
             <div className="review-notice">This is a synthetic demo alert. A risk signal is not proof of wrongdoing.</div>
+            {actionError && <div className="error-banner modal-error" role="alert">{actionError}</div>}
             <dl className="detail-list">
               <div><dt>Account</dt><dd>{selectedAlert.accountName} <small>({selectedAlert.accountId})</small></dd></div>
               <div><dt>Pattern</dt><dd>{selectedAlert.pattern}</dd></div>
@@ -352,11 +368,11 @@ function App() {
               <button className="outline-button" onClick={() => setSelectedAlert(null)} type="button">Close</button>
               <button
                 className="primary-button"
-                disabled={selectedAlert.status === "investigating"}
-                onClick={() => updateStatus(selectedAlert)}
+                disabled={selectedAlert.status === "investigating" || updatingAlert === selectedAlert.id}
+                onClick={() => void updateStatus(selectedAlert)}
                 type="button"
               >
-                {selectedAlert.status === "investigating" ? "Investigation started" : "Start investigation"}
+                {updatingAlert === selectedAlert.id ? "Starting..." : selectedAlert.status === "investigating" ? "Investigation started" : "Start investigation"}
               </button>
             </div>
           </section>

@@ -115,7 +115,7 @@ h1 { color: #f0f3f8; font: 700 25px Inter,"Segoe UI",sans-serif; letter-spacing:
 .legend-dot.transactions,.legend-dot.mint { background: #58e3bd; }.legend-dot.flagged,.legend-dot.violet { background: #b994fa; }.legend-dot.amber { background: #eab768; }.legend-dot.blue { background: #82b8fb; }
 .more-button { border: 0; background: none; color: #8491a1; letter-spacing: 2px; font-size: 18px; }
 .pattern-total { margin: 21px 0 18px; display: flex; align-items: baseline; gap: 8px; }
-.pattern-total strong { font: 700 25px Manrope,sans-serif; }
+.pattern-total strong { font: 700 25px Inter,"Segoe UI",sans-serif; }
 .pattern-total span { color: #8491a1; font-size: 9px; }
 .pattern-list { display: grid; gap: 13px; }
 .pattern-label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; color: #aab4c1; font-size: 9px; }
@@ -141,7 +141,7 @@ h1 { color: #f0f3f8; font: 700 25px Inter,"Segoe UI",sans-serif; letter-spacing:
 .search-field>span { font-size: 16px; line-height: 10px; transform: rotate(-20deg); }
 .search-field input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #e3e9f1; font-size: 9px; }
 .search-field input::placeholder { color: #7c8999; }
-.search-field kbd { color: #758193; font: 8px "DM Sans",sans-serif; white-space: nowrap; }
+.search-field kbd { color: #758193; font: 8px Inter,"Segoe UI",sans-serif; white-space: nowrap; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
 thead { border-top: 1px solid #232e3b; border-bottom: 1px solid #232e3b; }
@@ -177,6 +177,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .modal-top h2 { font-size: 20px; }
 .modal-close { width: 27px; height: 27px; border: 1px solid #2a3542; border-radius: 5px; background: transparent; color: #a8b3c1; font-size: 19px; line-height: 20px; }
 .review-notice { margin-top: 17px; padding: 10px; border: 1px solid #51402a; border-radius: 5px; color: #e9c27f; background: #28231b; font-size: 10px; line-height: 1.5; }
+.modal-error { margin: 12px 0 0; }
 .detail-list { margin: 15px 0 20px; }
 .detail-list>div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #222e3b; font-size: 10px; }
 .detail-list dt { color: #8996a6; }.detail-list dd { margin: 0; color: #e0e6ee; text-align: right; }

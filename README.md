@@ -52,6 +52,7 @@ database/
 - `GET /api/health` — process health
 - `GET /api/overview` — demo monitoring metrics
 - `GET /api/alerts` — synthetic analyst alert queue
+- `POST /api/alerts/:id/investigate` — update a demo alert's review status in memory
 
 The current API is an in-memory prototype; the PostgreSQL schema is not yet
 wired into the running application.
