@@ -59,8 +59,65 @@ function App() {
   const [feedPaused, setFeedPaused] = useState(false);
   const [query, setQuery] = useState("");
 
+  const appShellRef = useRef<HTMLDivElement>(null);
   const feedListRef = useRef<HTMLDivElement>(null);
   const timersRef = useRef<number[]>([]);
+
+  // Cursor-proximity glass glow across elevated cards & user card
+  useEffect(() => {
+    const shell = appShellRef.current;
+    if (!shell) return;
+
+    let rafId = 0;
+    let clientX = -999;
+    let clientY = -999;
+
+    const updateGlow = () => {
+      rafId = 0;
+      shell.style.setProperty("--gx", `${clientX}px`);
+      shell.style.setProperty("--gy", `${clientY}px`);
+
+      const targets = shell.querySelectorAll<HTMLElement>(
+        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn",
+      );
+      targets.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+        // Proximity distance to card bounds (0 when inside)
+        const dx = Math.max(rect.left - clientX, 0, clientX - rect.right);
+        const dy = Math.max(rect.top - clientY, 0, clientY - rect.bottom);
+        const dist = Math.hypot(dx, dy);
+        const proximity = Math.max(0, 1 - dist / 140);
+        el.style.setProperty("--mx", `${x}px`);
+        el.style.setProperty("--my", `${y}px`);
+        el.style.setProperty("--glow-alpha", proximity.toFixed(3));
+      });
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      clientX = e.clientX;
+      clientY = e.clientY;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateGlow);
+      }
+    };
+
+    const handlePointerLeave = () => {
+      const targets = shell.querySelectorAll<HTMLElement>(
+        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn",
+      );
+      targets.forEach((el) => el.style.setProperty("--glow-alpha", "0"));
+    };
+
+    shell.addEventListener("pointermove", handlePointerMove);
+    shell.addEventListener("pointerleave", handlePointerLeave);
+    return () => {
+      shell.removeEventListener("pointermove", handlePointerMove);
+      shell.removeEventListener("pointerleave", handlePointerLeave);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -444,7 +501,10 @@ function App() {
             : "STANDBY · READY";
 
   return (
-    <div className={`app-shell ${attackStage === "frozen" || attackStage === "layering" ? "attack-active" : ""}`}>
+    <div
+      ref={appShellRef}
+      className={`app-shell ${attackStage === "frozen" || attackStage === "layering" ? "attack-active" : ""}`}
+    >
       {/* Sidebar matching wireframe */}
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={(e) => { e.preventDefault(); setSection("Overview"); }}>
@@ -478,9 +538,9 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="analyst-card">
-            <div className="analyst-avatar">NS</div>
+            <div className="analyst-avatar">U</div>
             <div className="analyst-info">
-              <strong>Nishant Singh</strong>
+              <strong>User</strong>
               <span>Risk analyst</span>
             </div>
             <span className="more-icon">···</span>
@@ -503,7 +563,7 @@ function App() {
             <span className="api-badge">
               {apiConnected ? `API Sync (${apiAlerts.length})` : "Live Sim Engine"}
             </span>
-            <div className="top-avatar">NS</div>
+            <div className="top-avatar">U</div>
           </div>
         </header>
 

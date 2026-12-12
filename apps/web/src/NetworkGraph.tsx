@@ -16,12 +16,16 @@ interface NodeVisual {
   group: THREE.Group;
   core: THREE.Mesh;
   coreMat: THREE.MeshStandardMaterial;
+  glassShell: THREE.Mesh;
+  glassMat: THREE.MeshPhysicalMaterial;
   halo: THREE.Mesh;
   haloMat: THREE.MeshBasicMaterial;
   shield: THREE.Mesh;
   shieldMat: THREE.MeshBasicMaterial;
   selectRing: THREE.Mesh;
   selectMat: THREE.MeshBasicMaterial;
+  baseY: number;
+  hoverAmount: number;
 }
 
 interface LinkVisual {
@@ -128,6 +132,10 @@ export default function NetworkGraph({
     riskRim.position.set(9, -3, -8);
     scene.add(riskRim);
 
+    // Cursor-reactive 3D PointLight for specular glass reflections & proximity glow
+    const cursorLight = new THREE.PointLight(0x70f5d0, 0, 15, 1.5);
+    scene.add(cursorLight);
+
     // 3D Spatial floor grid & concentric radar rings
     const floorGroup = new THREE.Group();
     floorGroup.position.y = -4.2;
@@ -159,13 +167,14 @@ export default function NetworkGraph({
     scene.add(floorGroup);
 
     // Shared geometries for nodes and particles
-    const sphereGeo = new THREE.SphereGeometry(0.48, 28, 28);
-    const haloGeo = new THREE.TorusGeometry(0.76, 0.03, 12, 40);
-    const shieldGeo = new THREE.IcosahedronGeometry(0.92, 0);
-    const selectGeo = new THREE.RingGeometry(0.95, 1.07, 40);
+    const sphereGeo = new THREE.SphereGeometry(0.42, 28, 28);
+    const glassShellGeo = new THREE.SphereGeometry(0.64, 32, 32);
+    const haloGeo = new THREE.TorusGeometry(0.84, 0.03, 12, 44);
+    const shieldGeo = new THREE.IcosahedronGeometry(0.96, 0);
+    const selectGeo = new THREE.RingGeometry(0.98, 1.1, 40);
     const particleGeo = new THREE.SphereGeometry(0.11, 10, 10);
 
-    // Build 3D Node Meshes
+    // Build 3D Node Meshes (glowing core + outer glass sphere)
     const nodeVisuals = new Map<string, NodeVisual>();
     const clickableMeshes: THREE.Object3D[] = [];
 
@@ -176,14 +185,30 @@ export default function NetworkGraph({
       const coreMat = new THREE.MeshStandardMaterial({
         color: STATUS_COLORS[node.status],
         emissive: STATUS_COLORS[node.status],
-        emissiveIntensity: 0.45,
-        roughness: 0.25,
-        metalness: 0.2,
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+        metalness: 0.15,
       });
       const core = new THREE.Mesh(sphereGeo, coreMat);
-      core.userData = { accountId: node.id };
-      clickableMeshes.push(core);
       group.add(core);
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xdff6ff,
+        emissive: STATUS_COLORS[node.status],
+        emissiveIntensity: 0.12,
+        roughness: 0.08,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        reflectivity: 1.0,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      const glassShell = new THREE.Mesh(glassShellGeo, glassMat);
+      glassShell.userData = { accountId: node.id };
+      clickableMeshes.push(glassShell);
+      group.add(glassShell);
 
       const haloMat = new THREE.MeshBasicMaterial({
         color: STATUS_COLORS[node.status],
@@ -230,12 +255,16 @@ export default function NetworkGraph({
         group,
         core,
         coreMat,
+        glassShell,
+        glassMat,
         halo,
         haloMat,
         shield,
         shieldMat,
         selectRing,
         selectMat,
+        baseY: node.position[1],
+        hoverAmount: 0,
       });
     });
 
@@ -288,9 +317,13 @@ export default function NetworkGraph({
       });
     });
 
-    // Raycasting for clicking 3D nodes
+    // Raycasting for clicking 3D nodes & cursor-proximity 3D glow
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const cursorPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const cursorWorldPos = new THREE.Vector3();
+    let pointerActive = false;
+    let hoveredAccountId: string | null = null;
     let pointerDownPos = { x: 0, y: 0 };
 
     const handlePointerDown = (event: PointerEvent) => {
@@ -317,17 +350,28 @@ export default function NetworkGraph({
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      pointerActive = true;
       const rect = canvas.getBoundingClientRect();
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
+
       const hits = raycaster.intersectObjects(clickableMeshes, false);
-      canvas.style.cursor = hits.length > 0 ? "pointer" : "grab";
+      hoveredAccountId =
+        hits.length > 0 ? ((hits[0].object.userData.accountId as string | undefined) ?? null) : null;
+      canvas.style.cursor = hoveredAccountId ? "pointer" : "grab";
+    };
+
+    const handlePointerLeave = () => {
+      pointerActive = false;
+      hoveredAccountId = null;
+      canvas.style.cursor = "grab";
     };
 
     canvas.addEventListener("pointerdown", handlePointerDown);
     canvas.addEventListener("pointerup", handlePointerUp);
     canvas.addEventListener("pointermove", handlePointerMove);
+    canvas.addEventListener("pointerleave", handlePointerLeave);
 
     // Resize handling
     const resize = () => {
@@ -355,6 +399,20 @@ export default function NetworkGraph({
       controls.autoRotate = autoRotateRef.current;
       controls.update();
 
+      // Update cursor-following 3D light on camera-facing plane
+      if (pointerActive) {
+        camera.getWorldDirection(cursorPlane.normal).negate();
+        cursorPlane.constant = 0;
+        raycaster.setFromCamera(pointer, camera);
+        if (raycaster.ray.intersectPlane(cursorPlane, cursorWorldPos)) {
+          cursorLight.position.lerp(cursorWorldPos, 0.25);
+        }
+        cursorLight.intensity += (4.2 - cursorLight.intensity) * 0.16;
+        cursorLight.color.setHex(modeRef.current === "attack" ? 0xff9f68 : 0x70f5d0);
+      } else {
+        cursorLight.intensity += (0 - cursorLight.intensity) * 0.12;
+      }
+
       const currentNodes = nodesRef.current;
       const currentLinks = linksRef.current;
       const nodeMap = new Map(currentNodes.map((n) => [n.id, n]));
@@ -368,45 +426,71 @@ export default function NetworkGraph({
         const visual = nodeVisuals.get(node.id);
         if (!visual) return;
 
+        // Cursor reach proximity in 3D space
+        let targetHover = 0;
+        if (pointerActive) {
+          if (hoveredAccountId === node.id) {
+            targetHover = 1;
+          } else {
+            const distToRay = Math.sqrt(raycaster.ray.distanceSqToPoint(visual.group.position));
+            targetHover = Math.max(0, 1 - distToRay / 3.1) * 0.85;
+          }
+        }
+        visual.hoverAmount += (targetHover - visual.hoverAmount) * 0.16;
+
+        // Elevate hovered / cursor-reached node smoothly along Y
+        visual.group.position.y = visual.baseY + visual.hoverAmount * 0.42;
+
         const targetColor = STATUS_COLORS[node.status];
         visual.coreMat.color.setHex(targetColor);
         visual.coreMat.emissive.setHex(targetColor);
+        visual.glassMat.emissive.setHex(targetColor);
         visual.haloMat.color.setHex(targetColor);
 
         const isSelected = selectedRef.current === node.id;
-        const pulse =
+        const basePulse =
           node.status === "frozen"
             ? 1.18 + Math.sin(elapsed * 5.2 + idx) * 0.1
             : node.status === "elevated"
               ? 1.05 + Math.sin(elapsed * 3.1 + idx) * 0.06
-              : 0.88;
+              : 0.92;
+        const scaleBoost = 1 + visual.hoverAmount * 0.28;
 
-        visual.core.scale.setScalar(pulse);
+        visual.core.scale.setScalar(basePulse * scaleBoost);
+        visual.glassShell.scale.setScalar((node.status === "frozen" ? 1.15 : 1.0) * scaleBoost);
         visual.coreMat.emissiveIntensity =
-          node.status === "frozen" ? 0.85 : node.status === "elevated" ? 0.58 : 0.35;
+          (node.status === "frozen" ? 0.92 : node.status === "elevated" ? 0.62 : 0.42) +
+          visual.hoverAmount * 0.75;
+        visual.glassMat.emissiveIntensity = 0.12 + visual.hoverAmount * 0.35;
+        visual.glassMat.opacity = 0.34 + visual.hoverAmount * 0.2;
 
-        visual.halo.rotation.z = elapsed * (node.status === "frozen" ? 1.8 : 0.7);
-        visual.haloMat.opacity = node.status === "frozen" ? 0.85 : node.status === "elevated" ? 0.55 : 0.28;
+        visual.halo.rotation.z = elapsed * (node.status === "frozen" ? 1.8 : 0.7 + visual.hoverAmount * 1.1);
+        visual.halo.scale.setScalar(1 + visual.hoverAmount * 0.22);
+        visual.haloMat.opacity = Math.min(
+          0.95,
+          (node.status === "frozen" ? 0.85 : node.status === "elevated" ? 0.55 : 0.28) +
+            visual.hoverAmount * 0.48,
+        );
 
         // Frozen wireframe shield cage
         if (node.status === "frozen") {
           visual.shield.rotation.y = elapsed * 0.9;
           visual.shield.rotation.x = elapsed * 0.5;
-          visual.shield.scale.setScalar(1.0 + Math.sin(elapsed * 4.5) * 0.07);
-          visual.shieldMat.opacity = 0.65;
+          visual.shield.scale.setScalar((1.0 + Math.sin(elapsed * 4.5) * 0.07) * (1 + visual.hoverAmount * 0.16));
+          visual.shieldMat.opacity = 0.68;
         } else {
           visual.shieldMat.opacity = 0;
         }
 
         // Selection reticle always faces camera
         visual.selectRing.lookAt(camera.position);
-        visual.selectMat.opacity = isSelected ? 0.9 : 0;
+        visual.selectMat.opacity = isSelected ? 0.92 : visual.hoverAmount * 0.45;
 
         // Project 3D position -> 2D overlay element
         const overlay = overlayRefs.current[node.id];
         if (overlay) {
           projected.copy(visual.group.position);
-          projected.y += node.status === "frozen" ? 0.92 : 0.72;
+          projected.y += node.status === "frozen" ? 0.98 : 0.76;
           projected.project(camera);
 
           if (projected.z > 1) {
@@ -418,6 +502,7 @@ export default function NetworkGraph({
             overlay.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -100%)`;
             overlay.style.opacity = "1";
             overlay.style.pointerEvents = "auto";
+            overlay.classList.toggle("cursor-near", visual.hoverAmount > 0.32);
           }
         }
       });
@@ -490,8 +575,10 @@ export default function NetworkGraph({
       canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerup", handlePointerUp);
       canvas.removeEventListener("pointermove", handlePointerMove);
+      canvas.removeEventListener("pointerleave", handlePointerLeave);
       controls.dispose();
       sphereGeo.dispose();
+      glassShellGeo.dispose();
       haloGeo.dispose();
       shieldGeo.dispose();
       selectGeo.dispose();
@@ -500,6 +587,7 @@ export default function NetworkGraph({
       ringMaterials.forEach((m) => m.dispose());
       nodeVisuals.forEach((nv) => {
         nv.coreMat.dispose();
+        nv.glassMat.dispose();
         nv.haloMat.dispose();
         nv.shieldMat.dispose();
         nv.selectMat.dispose();
