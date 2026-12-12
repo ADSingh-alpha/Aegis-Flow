@@ -511,7 +511,6 @@ function App() {
           <span className="brand-mark">A</span>
           <span className="brand-copy">
             <strong>Aegis<span>Flow</span></strong>
-            <small>FINNET AI · SHIELD</small>
           </span>
         </a>
 
@@ -552,8 +551,6 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumbs">
-            <span>Finnet AI</span>
-            <span className="crumb-slash">/</span>
             <strong>{section}</strong>
           </div>
           <div className="topbar-right">
@@ -844,15 +841,15 @@ function App() {
         <footer className="demo-control-bar" aria-label="Live Demo Control Bar">
           <div className="demo-bar-left">
             <span className="demo-bar-kicker">LIVE DEMO CONTROL BAR</span>
-            <span className="demo-bar-hint">
-              {attackStage === "frozen"
-                ? "Mule ring frozen in < 25 ms. Click any red node or feed row to test manual unfreeze."
-                : attackStage === "layering"
-                  ? "Anomalous deposit hopping across 3D nodes..."
-                  : attackStage === "p2p"
-                    ? "Normal P2P traffic streaming cleanly."
-                    : "Ready for 3-minute pitch demo."}
-            </span>
+            {attackStage !== "ready" && (
+              <span className="demo-bar-hint">
+                {attackStage === "frozen"
+                  ? "Mule ring frozen in < 25 ms. Click any red node or feed row to test manual unfreeze."
+                  : attackStage === "layering"
+                    ? "Anomalous deposit hopping across 3D nodes..."
+                    : "Normal P2P traffic streaming cleanly."}
+              </span>
+            )}
           </div>
           <div className="demo-bar-buttons">
             <button
