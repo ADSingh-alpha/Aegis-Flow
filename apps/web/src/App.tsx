@@ -13,22 +13,6 @@ import {
   type GraphLink,
 } from "./simulation";
 
-type Severity = "critical" | "high" | "medium";
-
-interface ApiAlert {
-  id: string;
-  accountId: string;
-  accountName: string;
-  amount: number;
-  currency: string;
-  riskScore: number;
-  severity: Severity;
-  pattern: string;
-  transactionCount: number;
-  detectedAt: string;
-  status: "needs_review" | "investigating";
-}
-
 type Section = "Overview" | "Alert queue" | "Network graph" | "Investigations";
 type RightPanelTab = "feed" | "patterns";
 
@@ -50,8 +34,7 @@ function App() {
   const [nodes, setNodes] = useState<GraphAccountNode[]>(createInitialNodes);
   const [links, setLinks] = useState<GraphLink[]>(createInitialLinks);
   const [feed, setFeed] = useState<FeedItem[]>(createInitialFeed);
-  const [apiAlerts, setApiAlerts] = useState<ApiAlert[]>([]);
-  const [apiConnected, setApiConnected] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const [tps, setTps] = useState(1284);
   const [avgLatencyMs, setAvgLatencyMs] = useState(16);
@@ -78,7 +61,7 @@ function App() {
       shell.style.setProperty("--gy", `${clientY}px`);
 
       const targets = shell.querySelectorAll<HTMLElement>(
-        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn",
+        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn, .about-button, .about-card",
       );
       targets.forEach((el) => {
         const rect = el.getBoundingClientRect();
@@ -105,7 +88,7 @@ function App() {
 
     const handlePointerLeave = () => {
       const targets = shell.querySelectorAll<HTMLElement>(
-        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn",
+        ".metric-card, .panel, .analyst-card, .feed-item, .demo-control-bar, .demo-btn, .about-button, .about-card",
       );
       targets.forEach((el) => el.style.setProperty("--glow-alpha", "0"));
     };
@@ -122,23 +105,6 @@ function App() {
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
-  }, []);
-
-  // Load initial demo API alerts when backend is available
-  useEffect(() => {
-    const loadApi = async () => {
-      try {
-        const res = await fetch("/api/alerts");
-        if (res.ok) {
-          const data = (await res.json()) as ApiAlert[];
-          setApiAlerts(data);
-          setApiConnected(true);
-        }
-      } catch {
-        setApiConnected(false);
-      }
-    };
-    void loadApi();
   }, []);
 
   // Auto-scroll Live Alert & Transaction Feed smoothly to top/bottom stream
@@ -557,9 +523,19 @@ function App() {
             <span className={`demo-pill ${attackStage === "frozen" ? "alert" : ""}`}>
               <span /> {stageLabel}
             </span>
-            <span className="api-badge">
-              {apiConnected ? `API Sync (${apiAlerts.length})` : "Live Sim Engine"}
-            </span>
+            <button
+              type="button"
+              className="about-button"
+              aria-label="About Aegis Flow"
+              onClick={() => setAboutOpen(true)}
+            >
+              <span className="about-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+                  <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.1a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM6.8 7.2h2v4.6h1v1H6.2v-1h.9V8.2h-.3v-1Z" />
+                </svg>
+              </span>
+              <span>About</span>
+            </button>
             <div className="top-avatar">U</div>
           </div>
         </header>
@@ -976,6 +952,123 @@ function App() {
               </button>
             </div>
           </aside>
+        </div>
+      )}
+
+      {aboutOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setAboutOpen(false)}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="about-modal-title"
+            aria-modal="true"
+            className="about-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+          >
+            <div className="drawer-header">
+              <div>
+                <div className="section-kicker">ABOUT AEGIS FLOW</div>
+                <h2 id="about-modal-title">Platform &amp; Team Overview</h2>
+              </div>
+              <button
+                className="modal-close"
+                aria-label="Close About dialog"
+                onClick={() => setAboutOpen(false)}
+                type="button"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="about-cards-grid">
+              {/* Card 1: About App */}
+              <article className="about-card">
+                <div className="about-card-head">
+                  <span className="metric-icon mint">◈</span>
+                  <div>
+                    <div className="section-kicker">ABOUT APP</div>
+                    <h3>Aegis Flow Shield</h3>
+                  </div>
+                </div>
+                <p className="about-lead">
+                  Real-time detection of suspicious pass-through &amp; multi-hop mule layering
+                  activity using an interactive 3D Three.js network map, live risk feed, and
+                  instant account lock controls.
+                </p>
+                <dl className="detail-list compact">
+                  <div>
+                    <dt>3D Engine</dt>
+                    <dd>Three.js + OrbitControls</dd>
+                  </div>
+                  <div>
+                    <dt>Tech Stack</dt>
+                    <dd>React 18 · TypeScript · Express</dd>
+                  </div>
+                  <div>
+                    <dt>Freeze Latency</dt>
+                    <dd>&lt; 25 ms SLA</dd>
+                  </div>
+                  <div>
+                    <dt>Version</dt>
+                    <dd>v0.1.0 (Demo Prototype)</dd>
+                  </div>
+                </dl>
+              </article>
+
+              {/* Card 2: About My Team */}
+              <article className="about-card">
+                <div className="about-card-head">
+                  <span className="metric-icon violet">✦</span>
+                  <div>
+                    <div className="section-kicker">ABOUT MY TEAM</div>
+                    <h3>Team Aegis Flow</h3>
+                  </div>
+                </div>
+                <p className="about-lead">
+                  Built collaboratively to unify financial crime intelligence, 3D spatial graph
+                  visualization, and low-latency analyst workflows in one workspace.
+                </p>
+                <div className="team-list">
+                  <div className="team-member">
+                    <span className="team-avatar mint">NS</span>
+                    <div>
+                      <strong>Nishant Singh</strong>
+                      <small>Dashboard UI · 3D Three.js Visualization</small>
+                    </div>
+                  </div>
+                  <div className="team-member">
+                    <span className="team-avatar blue">AD</span>
+                    <div>
+                      <strong>ADSingh-alpha</strong>
+                      <small>System Architecture · API &amp; Schema</small>
+                    </div>
+                  </div>
+                </div>
+                <div className="team-tags">
+                  <span>FinTech Security</span>
+                  <span>Graph Analytics</span>
+                  <span>3D WebGL</span>
+                </div>
+              </article>
+            </div>
+
+            <div className="drawer-status-banner">
+              Prototype Notice: Uses synthetic demo records only and does not connect to live bank accounts or move funds.
+            </div>
+
+            <div className="about-actions">
+              <button
+                type="button"
+                className="outline-button"
+                onClick={() => setAboutOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </div>
