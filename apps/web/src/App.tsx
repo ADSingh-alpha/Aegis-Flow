@@ -42,6 +42,7 @@ function App() {
   const [links, setLinks] = useState<GraphLink[]>(createInitialLinks);
   const [feed, setFeed] = useState<FeedItem[]>(createInitialFeed);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [alertMuted, setAlertMuted] = useState(false);
 
   const [tps, setTps] = useState(1284);
   const [avgLatencyMs, setAvgLatencyMs] = useState(16);
@@ -565,7 +566,28 @@ function App() {
               <strong>User</strong>
               <span>Risk analyst</span>
             </div>
-            <span className="more-icon">···</span>
+            <div className="analyst-utility-icons" role="group" aria-label="Workspace quick actions">
+              <button
+                type="button"
+                className={`utility-icon-btn ${alertMuted ? "muted" : ""}`}
+                data-tooltip={alertMuted ? "Unmute alerts" : "Mute alerts"}
+                aria-label={alertMuted ? "Unmute alerts" : "Mute alerts"}
+                onClick={() => setAlertMuted((prev) => !prev)}
+              >
+                <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
+                  <path d="M8 1.5a2.5 2.5 0 0 0-2.5 2.5v3.5a2.5 2.5 0 0 0 5 0V4A2.5 2.5 0 0 0 8 1.5ZM3.8 7.5a.7.7 0 0 0-1.4 0 5.6 5.6 0 0 0 4.9 5.56V14.5H5.5a.7.7 0 0 0 0 1.4h5a.7.7 0 0 0 0-1.4H8.7v-1.44A5.6 5.6 0 0 0 13.6 7.5a.7.7 0 0 0-1.4 0 4.2 4.2 0 1 1-8.4 0Z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="utility-icon-btn"
+                data-tooltip="Platform & team info"
+                aria-label="Platform and team info"
+                onClick={() => setAboutOpen(true)}
+              >
+                ···
+              </button>
+            </div>
           </div>
           <div className="sidebar-footer">AEGIS FLOW <span>v0.1.0</span></div>
         </div>
