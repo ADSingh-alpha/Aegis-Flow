@@ -18,6 +18,8 @@ interface NodeVisual {
   coreMat: THREE.MeshStandardMaterial;
   glassShell: THREE.Mesh;
   glassMat: THREE.MeshPhysicalMaterial;
+  glowSprite: THREE.Sprite;
+  glowMat: THREE.SpriteMaterial;
   halo: THREE.Mesh;
   haloMat: THREE.MeshBasicMaterial;
   shield: THREE.Mesh;
@@ -29,12 +31,36 @@ interface NodeVisual {
 }
 
 interface LinkVisual {
-  line: THREE.Line;
-  lineMat: THREE.LineBasicMaterial;
+  tube: THREE.Mesh;
+  tubeMat: THREE.MeshBasicMaterial;
+  glowTube: THREE.Mesh;
+  glowTubeMat: THREE.MeshBasicMaterial;
   curve: THREE.QuadraticBezierCurve3;
-  particles: THREE.Mesh[];
-  particleMat: THREE.MeshBasicMaterial;
+  arrows: THREE.Mesh[];
+  arrowMat: THREE.MeshBasicMaterial;
   link: GraphLink;
+}
+
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
+
+function createGlowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+    grad.addColorStop(0.32, "rgba(255, 255, 255, 0.45)");
+    grad.addColorStop(0.7, "rgba(255, 255, 255, 0.1)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 const STATUS_COLORS = {
@@ -117,10 +143,10 @@ export default function NetworkGraph({
     };
 
     // Lighting for 3D depth on account spheres
-    const ambient = new THREE.AmbientLight(0xb9d6e8, 0.85);
-    scene.add(ambient);
+    const hemi = new THREE.HemisphereLight(0xd4f1ff, 0x0b1520, 0.72);
+    scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
     keyLight.position.set(10, 16, 12);
     scene.add(keyLight);
 
@@ -166,13 +192,14 @@ export default function NetworkGraph({
     });
     scene.add(floorGroup);
 
-    // Shared geometries for nodes and particles
+    // Shared geometries & glow texture for nodes, tubes, and directional flow arrows
+    const glowTexture = createGlowTexture();
     const sphereGeo = new THREE.SphereGeometry(0.42, 28, 28);
     const glassShellGeo = new THREE.SphereGeometry(0.64, 32, 32);
-    const haloGeo = new THREE.TorusGeometry(0.84, 0.03, 12, 44);
+    const haloGeo = new THREE.TorusGeometry(0.86, 0.036, 12, 48);
     const shieldGeo = new THREE.IcosahedronGeometry(0.96, 0);
     const selectGeo = new THREE.RingGeometry(0.98, 1.1, 40);
-    const particleGeo = new THREE.SphereGeometry(0.11, 10, 10);
+    const arrowGeo = new THREE.ConeGeometry(0.13, 0.34, 12);
 
     // Build 3D Node Meshes (glowing core + outer glass sphere)
     const nodeVisuals = new Map<string, NodeVisual>();
@@ -210,13 +237,29 @@ export default function NetworkGraph({
       clickableMeshes.push(glassShell);
       group.add(glassShell);
 
+      // Soft radial glow sprite ONLY visible on suspicious (elevated/frozen) nodes
+      const glowMat = new THREE.SpriteMaterial({
+        map: glowTexture,
+        color: STATUS_COLORS[node.status],
+        transparent: true,
+        opacity: node.status === "normal" ? 0 : 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const glowSprite = new THREE.Sprite(glowMat);
+      glowSprite.scale.set(2.9, 2.9, 1);
+      glowSprite.visible = node.status !== "normal";
+      group.add(glowSprite);
+
+      // Suspicious-only rotating glow ring
       const haloMat = new THREE.MeshBasicMaterial({
         color: STATUS_COLORS[node.status],
         transparent: true,
-        opacity: 0.45,
+        opacity: node.status === "normal" ? 0 : 0.65,
       });
       const halo = new THREE.Mesh(haloGeo, haloMat);
       halo.rotation.x = Math.PI / 2.4;
+      halo.visible = node.status !== "normal";
       group.add(halo);
 
       const shieldMat = new THREE.MeshBasicMaterial({
@@ -257,6 +300,8 @@ export default function NetworkGraph({
         coreMat,
         glassShell,
         glassMat,
+        glowSprite,
+        glowMat,
         halo,
         haloMat,
         shield,
@@ -268,7 +313,7 @@ export default function NetworkGraph({
       });
     });
 
-    // Build 3D Curved Link Meshes + Flowing Particles
+    // Build 3D Glowing Curved Conduit Tubes + Directional Flow Arrows
     const nodePosMap = new Map(
       nodesRef.current.map((n) => [n.id, new THREE.Vector3(n.position[0], n.position[1], n.position[2])]),
     );
@@ -280,39 +325,52 @@ export default function NetworkGraph({
       if (!start || !end) return;
 
       const mid = start.clone().add(end).multiplyScalar(0.5);
-      mid.y += link.kind === "layering" ? 1.45 : 0.75;
+      mid.y += link.kind === "layering" ? 1.5 : 0.8;
 
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const points = curve.getPoints(28);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: link.kind === "layering" ? 0xf3a952 : 0x2f6370,
+      const tubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.032 : 0.02, 8, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: link.kind === "layering" ? 0xf3a952 : 0x3b8694,
         transparent: true,
-        opacity: link.active ? 0.65 : 0.08,
+        opacity: link.active ? 0.78 : 0.08,
       });
-      const line = new THREE.Line(lineGeo, lineMat);
-      scene.add(line);
+      const tube = new THREE.Mesh(tubeGeo, tubeMat);
+      scene.add(tube);
 
-      const particleMat = new THREE.MeshBasicMaterial({
-        color: link.kind === "layering" ? 0xff7b5a : 0x58e3bd,
+      const glowTubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.09 : 0.055, 8, false);
+      const glowTubeMat = new THREE.MeshBasicMaterial({
+        color: link.kind === "layering" ? 0xff9f45 : 0x58e3bd,
         transparent: true,
-        opacity: link.active ? 0.95 : 0,
+        opacity: link.active ? 0.18 : 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const glowTube = new THREE.Mesh(glowTubeGeo, glowTubeMat);
+      glowTube.visible = link.active;
+      scene.add(glowTube);
+
+      const arrowMat = new THREE.MeshBasicMaterial({
+        color: link.kind === "layering" ? 0xff9f43 : 0x67f0ca,
+        transparent: true,
+        opacity: link.active ? 0.96 : 0,
       });
 
-      const particles: THREE.Mesh[] = [];
+      const arrows: THREE.Mesh[] = [];
       for (let i = 0; i < 2; i++) {
-        const particle = new THREE.Mesh(particleGeo, particleMat);
-        particle.visible = link.active;
-        scene.add(particle);
-        particles.push(particle);
+        const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+        arrow.visible = link.active;
+        scene.add(arrow);
+        arrows.push(arrow);
       }
 
       linkVisuals.push({
-        line,
-        lineMat,
+        tube,
+        tubeMat,
+        glowTube,
+        glowTubeMat,
         curve,
-        particles,
-        particleMat,
+        arrows,
+        arrowMat,
         link,
       });
     });
@@ -390,6 +448,7 @@ export default function NetworkGraph({
     let animationFrame = 0;
     let disposed = false;
     const projected = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
     const clock = new THREE.Clock();
 
     const animate = () => {
@@ -446,7 +505,9 @@ export default function NetworkGraph({
         visual.coreMat.emissive.setHex(targetColor);
         visual.glassMat.emissive.setHex(targetColor);
         visual.haloMat.color.setHex(targetColor);
+        visual.glowMat.color.setHex(targetColor);
 
+        const isSuspicious = node.status !== "normal";
         const isSelected = selectedRef.current === node.id;
         const basePulse =
           node.status === "frozen"
@@ -459,18 +520,25 @@ export default function NetworkGraph({
         visual.core.scale.setScalar(basePulse * scaleBoost);
         visual.glassShell.scale.setScalar((node.status === "frozen" ? 1.15 : 1.0) * scaleBoost);
         visual.coreMat.emissiveIntensity =
-          (node.status === "frozen" ? 0.92 : node.status === "elevated" ? 0.62 : 0.42) +
-          visual.hoverAmount * 0.75;
-        visual.glassMat.emissiveIntensity = 0.12 + visual.hoverAmount * 0.35;
+          (node.status === "frozen" ? 0.96 : node.status === "elevated" ? 0.68 : 0.36) +
+          visual.hoverAmount * 0.72;
+        visual.glassMat.emissiveIntensity = (isSuspicious ? 0.18 : 0.06) + visual.hoverAmount * 0.32;
         visual.glassMat.opacity = 0.34 + visual.hoverAmount * 0.2;
 
-        visual.halo.rotation.z = elapsed * (node.status === "frozen" ? 1.8 : 0.7 + visual.hoverAmount * 1.1);
-        visual.halo.scale.setScalar(1 + visual.hoverAmount * 0.22);
-        visual.haloMat.opacity = Math.min(
-          0.95,
-          (node.status === "frozen" ? 0.85 : node.status === "elevated" ? 0.55 : 0.28) +
-            visual.hoverAmount * 0.48,
-        );
+        // Only suspicious (elevated / frozen) nodes get the glowing red/amber ring & radial aura
+        visual.halo.visible = isSuspicious;
+        visual.glowSprite.visible = isSuspicious;
+        if (isSuspicious) {
+          visual.halo.rotation.z = elapsed * (node.status === "frozen" ? 1.8 : 0.85 + visual.hoverAmount);
+          visual.halo.scale.setScalar(1 + visual.hoverAmount * 0.22);
+          visual.haloMat.opacity = Math.min(
+            0.96,
+            (node.status === "frozen" ? 0.88 : 0.68) + visual.hoverAmount * 0.25,
+          );
+          const auraPulse = 2.8 + Math.sin(elapsed * 3.6 + idx) * 0.22 + visual.hoverAmount * 0.6;
+          visual.glowSprite.scale.set(auraPulse, auraPulse, 1);
+          visual.glowMat.opacity = (node.status === "frozen" ? 0.82 : 0.62) + visual.hoverAmount * 0.25;
+        }
 
         // Frozen wireframe shield cage
         if (node.status === "frozen") {
@@ -507,7 +575,7 @@ export default function NetworkGraph({
         }
       });
 
-      // Sync 3D Links & Animated Flow Particles
+      // Sync 3D Glowing Tubes & Directional Flow Arrows
       linkVisuals.forEach((lv, linkIdx) => {
         const liveLink = linkStateMap.get(lv.link.id) ?? lv.link;
         const fromNode = nodeMap.get(liveLink.from);
@@ -515,39 +583,50 @@ export default function NetworkGraph({
         const hasFrozenEndpoint = fromNode?.status === "frozen" || toNode?.status === "frozen";
 
         if (!liveLink.active) {
-          lv.lineMat.opacity = 0.08;
-          lv.lineMat.color.setHex(0x233344);
-          lv.particles.forEach((p) => {
-            p.visible = false;
+          lv.tubeMat.opacity = 0.07;
+          lv.tubeMat.color.setHex(0x233344);
+          lv.glowTube.visible = false;
+          lv.arrows.forEach((arrow) => {
+            arrow.visible = false;
           });
           return;
         }
 
+        lv.glowTube.visible = true;
         if (liveLink.kind === "layering") {
-          lv.lineMat.color.setHex(hasFrozenEndpoint ? 0xff4d45 : 0xf3a84f);
-          lv.lineMat.opacity = hasFrozenEndpoint ? 0.85 : 0.78;
-          lv.particleMat.color.setHex(hasFrozenEndpoint ? 0xff6a63 : 0xffbd59);
+          const beamColor = hasFrozenEndpoint ? 0xff4d45 : 0xf3a84f;
+          lv.tubeMat.color.setHex(beamColor);
+          lv.tubeMat.opacity = hasFrozenEndpoint ? 0.88 : 0.82;
+          lv.glowTubeMat.color.setHex(beamColor);
+          lv.glowTubeMat.opacity = hasFrozenEndpoint ? 0.28 : 0.22;
+          lv.arrowMat.color.setHex(hasFrozenEndpoint ? 0xff7069 : 0xffca6b);
+          lv.arrowMat.opacity = 0.98;
         } else {
-          lv.lineMat.color.setHex(0x2d6875);
-          lv.lineMat.opacity = modeRef.current === "attack" ? 0.35 : 0.58;
-          lv.particleMat.color.setHex(0x58e3bd);
+          lv.tubeMat.color.setHex(0x36808f);
+          lv.tubeMat.opacity = modeRef.current === "attack" ? 0.32 : 0.62;
+          lv.glowTubeMat.color.setHex(0x58e3bd);
+          lv.glowTubeMat.opacity = modeRef.current === "attack" ? 0.08 : 0.16;
+          lv.arrowMat.color.setHex(0x67f0ca);
+          lv.arrowMat.opacity = 0.92;
         }
 
         const speed =
           liveLink.kind === "layering"
             ? hasFrozenEndpoint
               ? 0.18
-              : 0.72
+              : 0.64
             : modeRef.current === "normal"
               ? 0.34
               : 0.22;
 
-        lv.particles.forEach((particle, pIdx) => {
-          particle.visible = true;
-          const t = (elapsed * speed + pIdx * 0.5 + linkIdx * 0.17) % 1;
-          lv.curve.getPoint(t, particle.position);
-          const scale = liveLink.kind === "layering" ? 1.25 : 0.85;
-          particle.scale.setScalar(scale);
+        lv.arrows.forEach((arrow, aIdx) => {
+          arrow.visible = true;
+          const t = (elapsed * speed + aIdx * 0.5 + linkIdx * 0.17) % 1;
+          lv.curve.getPoint(t, arrow.position);
+          lv.curve.getTangent(t, tangent).normalize();
+          arrow.quaternion.setFromUnitVectors(UP_AXIS, tangent);
+          const scale = liveLink.kind === "layering" ? 1.15 : 0.85;
+          arrow.scale.setScalar(scale);
         });
       });
 
@@ -577,25 +656,29 @@ export default function NetworkGraph({
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
       controls.dispose();
+      glowTexture.dispose();
       sphereGeo.dispose();
       glassShellGeo.dispose();
       haloGeo.dispose();
       shieldGeo.dispose();
       selectGeo.dispose();
-      particleGeo.dispose();
+      arrowGeo.dispose();
       ringGeometries.forEach((g) => g.dispose());
       ringMaterials.forEach((m) => m.dispose());
       nodeVisuals.forEach((nv) => {
         nv.coreMat.dispose();
         nv.glassMat.dispose();
+        nv.glowMat.dispose();
         nv.haloMat.dispose();
         nv.shieldMat.dispose();
         nv.selectMat.dispose();
       });
       linkVisuals.forEach((lv) => {
-        lv.line.geometry.dispose();
-        lv.lineMat.dispose();
-        lv.particleMat.dispose();
+        lv.tube.geometry.dispose();
+        lv.tubeMat.dispose();
+        lv.glowTube.geometry.dispose();
+        lv.glowTubeMat.dispose();
+        lv.arrowMat.dispose();
       });
       renderer.dispose();
     };
@@ -644,7 +727,7 @@ export default function NetworkGraph({
         })}
       </div>
 
-      <div className="graph-toolbar">
+      <div className="graph-toolbar" role="toolbar" aria-label="3D graph camera controls">
         <button
           type="button"
           className={`graph-tool-btn ${autoRotate ? "active" : ""}`}
@@ -652,6 +735,7 @@ export default function NetworkGraph({
         >
           {autoRotate ? "⟳ Orbit On" : "⏸ Orbit Off"}
         </button>
+        <span className="graph-toolbar-divider" aria-hidden="true" />
         <button
           type="button"
           className="graph-tool-btn"
@@ -664,9 +748,10 @@ export default function NetworkGraph({
       {renderError && <p className="webgl-error" role="status">{renderError}</p>}
 
       <div className="network-legend" aria-label="Network graph legend">
-        <span><i className="legend-dot mint" /> Normal P2P</span>
-        <span><i className="legend-dot amber" /> Velocity Flag</span>
-        <span><i className="legend-dot critical-dot" /> Frozen + Lock</span>
+        <span><i className="legend-dot mint" /> Normal Account</span>
+        <span><i className="legend-dot amber" /> Flagged Mule</span>
+        <span><i className="legend-dot critical-dot" /> Frozen 🔒</span>
+        <span><i className="legend-arrow">→</i> Active Hop</span>
       </div>
       <span className="network-node-count">
         3D THREE.JS · {nodes.length} NODES · {activeEdges} ACTIVE LINKS · {frozenCount} LOCKED

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import aegisLogo from "./assets/aegis-logo.jpg";
 import NetworkGraph from "./NetworkGraph";
 import {
-  basePatterns,
   createInitialFeed,
   createInitialLinks,
   createInitialNodes,
@@ -12,6 +11,7 @@ import {
   type FeedItem,
   type GraphAccountNode,
   type GraphLink,
+  type PatternMetric,
 } from "./simulation";
 
 type Section =
@@ -448,17 +448,57 @@ function App() {
     [nodes, selectedAccountId],
   );
 
+  const flaggedAccounts = useMemo(
+    () =>
+      nodes
+        .filter((n) => n.status !== "normal")
+        .sort((a, b) => b.riskScore - a.riskScore),
+    [nodes],
+  );
+
   const attentionAccounts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return nodes
-      .filter((n) => n.status !== "normal" || n.riskScore >= 50)
-      .filter(
-        (n) =>
-          q.length === 0 ||
-          `${n.id} ${n.label} ${n.holder} ${n.velocityFlag ?? ""}`.toLowerCase().includes(q),
-      )
-      .sort((a, b) => b.riskScore - a.riskScore);
-  }, [nodes, query]);
+    return flaggedAccounts.filter(
+      (n) =>
+        q.length === 0 ||
+        `${n.id} ${n.label} ${n.holder} ${n.velocityFlag ?? ""}`.toLowerCase().includes(q),
+    );
+  }, [flaggedAccounts, query]);
+
+  const alertFeedCount = useMemo(
+    () => feed.filter((item) => item.kind !== "p2p").length,
+    [feed],
+  );
+
+  const livePatterns = useMemo<PatternMetric[]>(() => {
+    const rapidCount = Math.max(
+      1,
+      flaggedAccounts.filter((n) => n.role === "mule" || n.velocityFlag?.includes("pass-through")).length,
+    );
+    const velocityCount =
+      feed.filter((f) => f.velocityFlag.includes("hops") || f.kind === "freeze").length +
+      frozenNodes.length;
+    const activeLayering = links.filter((l) => l.kind === "layering" && l.active).length;
+    const sharedMuleCount = Math.max(1, activeLayering + flaggedAccounts.filter((n) => n.role === "hub").length);
+    const outflowCount =
+      flaggedAccounts.filter((n) => n.role === "source" || n.velocityFlag?.includes("deposit")).length +
+      feed.filter((f) => f.velocityFlag.includes("deposit")).length;
+
+    const total = Math.max(1, rapidCount + velocityCount + sharedMuleCount + outflowCount);
+    const pct = (val: number) => Math.round((val / total) * 100);
+
+    return [
+      { name: "Rapid pass-through", count: rapidCount, percent: pct(rapidCount), color: "mint" },
+      { name: "3+ Hop velocity burst", count: velocityCount, percent: pct(velocityCount), color: "violet" },
+      { name: "Shared mule beneficiary", count: sharedMuleCount, percent: pct(sharedMuleCount), color: "amber" },
+      { name: "Anomalous deposit outflow", count: outflowCount, percent: pct(outflowCount), color: "blue" },
+    ];
+  }, [flaggedAccounts, frozenNodes.length, links, feed]);
+
+  const livePatternTotal = useMemo(
+    () => livePatterns.reduce((sum, item) => sum + item.count, 0),
+    [livePatterns],
+  );
 
   const stageLabel =
     attackStage === "frozen"
@@ -497,10 +537,22 @@ function App() {
               <span className="nav-icon">{item.icon}</span>
               <span>{item.label}</span>
               {item.label === "Alert queue" && (
-                <span className="nav-count">{attentionAccounts.length}</span>
+                <span className={`nav-count ${frozenNodes.length > 0 ? "frozen" : flaggedAccounts.length > 0 ? "warning" : ""}`}>
+                  {flaggedAccounts.length}
+                </span>
               )}
-              {item.label === "Investigations" && frozenNodes.length > 0 && (
-                <span className="nav-count frozen">{frozenNodes.length}</span>
+              {item.label === "Investigations" && (
+                <span className={`nav-count ${frozenNodes.length > 0 ? "frozen" : ""}`}>
+                  {frozenNodes.length}
+                </span>
+              )}
+              {item.label === "Live Alert & Tx Feed" && (
+                <span className={`nav-count ${alertFeedCount > 2 ? "warning" : ""}`}>
+                  {alertFeedCount}
+                </span>
+              )}
+              {item.label === "Pattern breakdown" && (
+                <span className="nav-count">{livePatternTotal}</span>
               )}
             </button>
           ))}
@@ -525,7 +577,15 @@ function App() {
             <strong>{section}</strong>
           </div>
           <div className="topbar-right">
-            <span className={`demo-pill ${attackStage === "frozen" ? "alert" : ""}`}>
+            <span
+              className={`demo-pill ${
+                attackStage === "frozen"
+                  ? "alert"
+                  : attackStage === "deposit" || attackStage === "layering"
+                    ? "warning"
+                    : ""
+              }`}
+            >
               <span /> {stageLabel}
             </span>
             <button
@@ -686,11 +746,11 @@ function App() {
                 </div>
                 <div className="patterns-wrap">
                   <div className="pattern-total">
-                    <strong>{37 + frozenNodes.length}</strong>
-                    <span>signals evaluated today</span>
+                    <strong>{livePatternTotal}</strong>
+                    <span>live risk signals synced across {flaggedAccounts.length} flagged accounts</span>
                   </div>
                   <div className="pattern-list">
-                    {basePatterns.map((p) => (
+                    {livePatterns.map((p) => (
                       <PatternRow key={p.name} {...p} />
                     ))}
                   </div>
@@ -706,7 +766,9 @@ function App() {
                 <div>
                   <div className="section-kicker">
                     {section === "Investigations" ? "FROZEN & ISOLATED ACCOUNTS" : "NEEDS ATTENTION"}{" "}
-                    <span className="heading-count">{attentionAccounts.length}</span>
+                    <span className="heading-count">
+                      {section === "Investigations" ? frozenNodes.length : flaggedAccounts.length}
+                    </span>
                   </div>
                   <h2>{section === "Investigations" ? "Account Freeze Ledger" : "Priority Flagged Accounts"}</h2>
                 </div>
@@ -778,8 +840,8 @@ function App() {
                             {acc.status === "frozen"
                               ? "FROZEN · LOCKED"
                               : acc.status === "elevated"
-                                ? "Needs review"
-                                : "Monitored"}
+                                ? "FLAGGED · REVIEW"
+                                : "NORMAL"}
                           </span>
                         </td>
                         <td>
@@ -1134,7 +1196,7 @@ function PatternRow({
 }
 
 function RiskScore({ score }: { score: number }) {
-  const tone = score >= 90 ? "critical" : score >= 70 ? "high" : "medium";
+  const tone = score >= 85 ? "critical" : score >= 50 ? "high" : "low";
   return (
     <span className={`risk-score ${tone}`}>
       <i />
