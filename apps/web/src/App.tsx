@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import aegisLogo from "./assets/aegis-logo.jpg";
 import NetworkGraph from "./NetworkGraph";
 import {
   basePatterns,
@@ -478,7 +479,7 @@ function App() {
       {/* Sidebar matching wireframe */}
       <aside className="sidebar">
         <a className="brand" href="#overview" onClick={(e) => { e.preventDefault(); setSection("Overview"); }}>
-          <span className="brand-mark">A</span>
+          <img src={aegisLogo} alt="Aegis Flow logo" className="brand-logo" />
           <span className="brand-copy">
             <strong>Aegis<span>Flow</span></strong>
           </span>
@@ -985,7 +986,7 @@ function App() {
               {/* Card 1: About App */}
               <article className="about-card">
                 <div className="about-card-head">
-                  <span className="metric-icon mint">◈</span>
+                  <img src={aegisLogo} alt="Aegis Flow logo" className="about-app-logo" />
                   <div>
                     <div className="section-kicker">ABOUT APP</div>
                     <h3>Aegis Flow Shield</h3>
