@@ -578,10 +578,9 @@ function App() {
             />
           </section>
 
-          {/* SECTIONS 2 & 3: CENTER-LEFT (3D HERO GRAPH) + CENTER-RIGHT (LIVE ALERT & TX FEED) */}
-          {(section === "Overview" || section === "Network graph") && (
-            <section className={`insight-grid ${section === "Network graph" ? "expanded" : ""}`}>
-              {/* Center-Left Hero: Live 3D Fraud Graph */}
+          {/* SECTION 2 (3D LIVE FRAUD GRAPH - ONLY ON NAVBAR CLICK) & SECTION 3 (LIVE FEED ON OVERVIEW) */}
+          {section === "Network graph" && (
+            <section className="insight-grid expanded">
               <div className="panel flow-panel">
                 <div className="panel-heading">
                   <div>
@@ -608,95 +607,96 @@ function App() {
                   mode={mode}
                   selectedAccountId={selectedAccountId}
                   onSelectAccount={(id) => setSelectedAccountId(id)}
-                  heightClass={section === "Network graph" ? "tall" : ""}
+                  heightClass="tall"
                 />
               </div>
+            </section>
+          )}
 
-              {/* Center-Right: Live Alert & Transaction Feed + Pattern Breakdown */}
-              {section === "Overview" && (
-                <div className="panel feed-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <div className="section-kicker">REAL-TIME STREAM</div>
-                      <h2>{rightTab === "feed" ? "Live Alert & Tx Feed" : "Pattern Breakdown"}</h2>
+          {section === "Overview" && (
+            <section className="insight-grid expanded">
+              <div className="panel feed-panel">
+                <div className="panel-heading">
+                  <div>
+                    <div className="section-kicker">REAL-TIME STREAM</div>
+                    <h2>{rightTab === "feed" ? "Live Alert & Tx Feed" : "Pattern Breakdown"}</h2>
+                  </div>
+                  <div className="tab-switch" role="tablist">
+                    <button
+                      type="button"
+                      className={rightTab === "feed" ? "active" : ""}
+                      onClick={() => setRightTab("feed")}
+                    >
+                      Live Feed
+                    </button>
+                    <button
+                      type="button"
+                      className={rightTab === "patterns" ? "active" : ""}
+                      onClick={() => setRightTab("patterns")}
+                    >
+                      Patterns
+                    </button>
+                  </div>
+                </div>
+
+                {rightTab === "feed" ? (
+                  <>
+                    <div className="feed-meta-row">
+                      <span>Click any stream item to open Account Inspector</span>
+                      <span className="feed-status-dot">
+                        {feedPaused ? "Paused" : "Auto-stream"}
+                      </span>
                     </div>
-                    <div className="tab-switch" role="tablist">
-                      <button
-                        type="button"
-                        className={rightTab === "feed" ? "active" : ""}
-                        onClick={() => setRightTab("feed")}
-                      >
-                        Live Feed
-                      </button>
-                      <button
-                        type="button"
-                        className={rightTab === "patterns" ? "active" : ""}
-                        onClick={() => setRightTab("patterns")}
-                      >
-                        Patterns
-                      </button>
+                    <div
+                      className="feed-list"
+                      ref={feedListRef}
+                      onMouseEnter={() => setFeedPaused(true)}
+                      onMouseLeave={() => setFeedPaused(false)}
+                    >
+                      {feed.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`feed-item ${item.kind} ${selectedAccountId === item.accountId ? "selected" : ""}`}
+                          onClick={() => setSelectedAccountId(item.accountId)}
+                        >
+                          <div className="feed-item-top">
+                            <span className="feed-account">
+                              {item.frozen && (
+                                <span className="mini-lock" aria-hidden="true">🔒</span>
+                              )}
+                              <strong>{item.accountLabel}</strong>
+                              <small>{item.counterpartyLabel}</small>
+                            </span>
+                            <span className="feed-amount">{formatInr(item.amountInr)}</span>
+                          </div>
+                          <div className="feed-item-bottom">
+                            <span className={`velocity-pill ${item.kind}`}>
+                              {item.velocityFlag}
+                            </span>
+                            <span className="feed-right-meta">
+                              <RiskScore score={item.riskScore} />
+                              <small>{item.timestamp}</small>
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="patterns-wrap">
+                    <div className="pattern-total">
+                      <strong>{37 + frozenNodes.length}</strong>
+                      <span>signals evaluated today</span>
+                    </div>
+                    <div className="pattern-list">
+                      {basePatterns.map((p) => (
+                        <PatternRow key={p.name} {...p} />
+                      ))}
                     </div>
                   </div>
-
-                  {rightTab === "feed" ? (
-                    <>
-                      <div className="feed-meta-row">
-                        <span>Click any stream item to open Account Inspector</span>
-                        <span className="feed-status-dot">
-                          {feedPaused ? "Paused" : "Auto-stream"}
-                        </span>
-                      </div>
-                      <div
-                        className="feed-list"
-                        ref={feedListRef}
-                        onMouseEnter={() => setFeedPaused(true)}
-                        onMouseLeave={() => setFeedPaused(false)}
-                      >
-                        {feed.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className={`feed-item ${item.kind} ${selectedAccountId === item.accountId ? "selected" : ""}`}
-                            onClick={() => setSelectedAccountId(item.accountId)}
-                          >
-                            <div className="feed-item-top">
-                              <span className="feed-account">
-                                {item.frozen && (
-                                  <span className="mini-lock" aria-hidden="true">🔒</span>
-                                )}
-                                <strong>{item.accountLabel}</strong>
-                                <small>{item.counterpartyLabel}</small>
-                              </span>
-                              <span className="feed-amount">{formatInr(item.amountInr)}</span>
-                            </div>
-                            <div className="feed-item-bottom">
-                              <span className={`velocity-pill ${item.kind}`}>
-                                {item.velocityFlag}
-                              </span>
-                              <span className="feed-right-meta">
-                                <RiskScore score={item.riskScore} />
-                                <small>{item.timestamp}</small>
-                              </span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="patterns-wrap">
-                      <div className="pattern-total">
-                        <strong>{37 + frozenNodes.length}</strong>
-                        <span>signals evaluated today</span>
-                      </div>
-                      <div className="pattern-list">
-                        {basePatterns.map((p) => (
-                          <PatternRow key={p.name} {...p} />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </section>
           )}
 
