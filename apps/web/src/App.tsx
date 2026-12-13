@@ -13,19 +13,25 @@ import {
   type GraphLink,
 } from "./simulation";
 
-type Section = "Overview" | "Alert queue" | "Network graph" | "Investigations";
-type RightPanelTab = "feed" | "patterns";
+type Section =
+  | "Overview"
+  | "Alert queue"
+  | "Network graph"
+  | "Investigations"
+  | "Live Alert & Tx Feed"
+  | "Pattern breakdown";
 
 const navItems: { label: Section; icon: string }[] = [
   { label: "Overview", icon: "◫" },
   { label: "Alert queue", icon: "◉" },
   { label: "Network graph", icon: "⌘" },
   { label: "Investigations", icon: "▤" },
+  { label: "Live Alert & Tx Feed", icon: "⚡" },
+  { label: "Pattern breakdown", icon: "◔" },
 ];
 
 function App() {
   const [section, setSection] = useState<Section>("Overview");
-  const [rightTab, setRightTab] = useState<RightPanelTab>("feed");
   const [mode, setMode] = useState<DemoMode>("idle");
   const [attackStage, setAttackStage] = useState<
     "ready" | "p2p" | "deposit" | "layering" | "frozen"
@@ -163,7 +169,6 @@ function App() {
     clearScheduledTimers();
     setMode("normal");
     setAttackStage("p2p");
-    setRightTab("feed");
     setTps(1265);
     setNodes((prev) =>
       prev.map((n) =>
@@ -188,7 +193,6 @@ function App() {
   const handleStartAttack = () => {
     clearScheduledTimers();
     setMode("attack");
-    setRightTab("feed");
     setAttackStage("deposit");
     setTps(2480);
 
@@ -578,7 +582,7 @@ function App() {
             />
           </section>
 
-          {/* SECTION 2 (3D LIVE FRAUD GRAPH - ONLY ON NAVBAR CLICK) & SECTION 3 (LIVE FEED ON OVERVIEW) */}
+          {/* Dedicated 3D Live Fraud Graph (opens on Network graph navbar click) */}
           {section === "Network graph" && (
             <section className="insight-grid expanded">
               <div className="panel flow-panel">
@@ -613,95 +617,89 @@ function App() {
             </section>
           )}
 
-          {section === "Overview" && (
+          {/* Dedicated Live Alert & Tx Feed (opens from MONITOR navbar) */}
+          {section === "Live Alert & Tx Feed" && (
             <section className="insight-grid expanded">
               <div className="panel feed-panel">
                 <div className="panel-heading">
                   <div>
                     <div className="section-kicker">REAL-TIME STREAM</div>
-                    <h2>{rightTab === "feed" ? "Live Alert & Tx Feed" : "Pattern Breakdown"}</h2>
+                    <h2>Live Alert &amp; Tx Feed</h2>
                   </div>
-                  <div className="tab-switch" role="tablist">
-                    <button
-                      type="button"
-                      className={rightTab === "feed" ? "active" : ""}
-                      onClick={() => setRightTab("feed")}
-                    >
-                      Live Feed
-                    </button>
-                    <button
-                      type="button"
-                      className={rightTab === "patterns" ? "active" : ""}
-                      onClick={() => setRightTab("patterns")}
-                    >
-                      Patterns
-                    </button>
-                  </div>
+                  <span className="feed-status-dot">
+                    {feedPaused ? "Paused" : "Auto-stream"}
+                  </span>
                 </div>
-
-                {rightTab === "feed" ? (
-                  <>
-                    <div className="feed-meta-row">
-                      <span>Click any stream item to open Account Inspector</span>
-                      <span className="feed-status-dot">
-                        {feedPaused ? "Paused" : "Auto-stream"}
-                      </span>
-                    </div>
-                    <div
-                      className="feed-list"
-                      ref={feedListRef}
-                      onMouseEnter={() => setFeedPaused(true)}
-                      onMouseLeave={() => setFeedPaused(false)}
+                <div className="feed-meta-row">
+                  <span>Click any stream item to open Account Inspector</span>
+                  <span>{feed.length} events</span>
+                </div>
+                <div
+                  className="feed-list expanded-feed"
+                  ref={feedListRef}
+                  onMouseEnter={() => setFeedPaused(true)}
+                  onMouseLeave={() => setFeedPaused(false)}
+                >
+                  {feed.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`feed-item ${item.kind} ${selectedAccountId === item.accountId ? "selected" : ""}`}
+                      onClick={() => setSelectedAccountId(item.accountId)}
                     >
-                      {feed.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`feed-item ${item.kind} ${selectedAccountId === item.accountId ? "selected" : ""}`}
-                          onClick={() => setSelectedAccountId(item.accountId)}
-                        >
-                          <div className="feed-item-top">
-                            <span className="feed-account">
-                              {item.frozen && (
-                                <span className="mini-lock" aria-hidden="true">🔒</span>
-                              )}
-                              <strong>{item.accountLabel}</strong>
-                              <small>{item.counterpartyLabel}</small>
-                            </span>
-                            <span className="feed-amount">{formatInr(item.amountInr)}</span>
-                          </div>
-                          <div className="feed-item-bottom">
-                            <span className={`velocity-pill ${item.kind}`}>
-                              {item.velocityFlag}
-                            </span>
-                            <span className="feed-right-meta">
-                              <RiskScore score={item.riskScore} />
-                              <small>{item.timestamp}</small>
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="patterns-wrap">
-                    <div className="pattern-total">
-                      <strong>{37 + frozenNodes.length}</strong>
-                      <span>signals evaluated today</span>
-                    </div>
-                    <div className="pattern-list">
-                      {basePatterns.map((p) => (
-                        <PatternRow key={p.name} {...p} />
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      <div className="feed-item-top">
+                        <span className="feed-account">
+                          {item.frozen && (
+                            <span className="mini-lock" aria-hidden="true">🔒</span>
+                          )}
+                          <strong>{item.accountLabel}</strong>
+                          <small>{item.counterpartyLabel}</small>
+                        </span>
+                        <span className="feed-amount">{formatInr(item.amountInr)}</span>
+                      </div>
+                      <div className="feed-item-bottom">
+                        <span className={`velocity-pill ${item.kind}`}>
+                          {item.velocityFlag}
+                        </span>
+                        <span className="feed-right-meta">
+                          <RiskScore score={item.riskScore} />
+                          <small>{item.timestamp}</small>
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
           )}
 
-          {/* NEEDS ATTENTION / INVESTIGATIONS TABLE (matches bottom canvas wireframe) */}
-          {section !== "Network graph" && (
+          {/* Dedicated Pattern Breakdown (opens from MONITOR navbar) */}
+          {section === "Pattern breakdown" && (
+            <section className="insight-grid expanded">
+              <div className="panel feed-panel">
+                <div className="panel-heading">
+                  <div>
+                    <div className="section-kicker">RISK SIGNALS</div>
+                    <h2>Pattern Breakdown</h2>
+                  </div>
+                </div>
+                <div className="patterns-wrap">
+                  <div className="pattern-total">
+                    <strong>{37 + frozenNodes.length}</strong>
+                    <span>signals evaluated today</span>
+                  </div>
+                  <div className="pattern-list">
+                    {basePatterns.map((p) => (
+                      <PatternRow key={p.name} {...p} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* NEEDS ATTENTION / INVESTIGATIONS TABLE */}
+          {(section === "Overview" || section === "Alert queue" || section === "Investigations") && (
             <section className="panel alerts-panel">
               <div className="alerts-heading">
                 <div>

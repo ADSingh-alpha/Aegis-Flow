@@ -463,6 +463,7 @@ h1, h2, p { margin: 0; }
 .feed-list {
   flex: 1; max-height: 318px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 2px 3px 4px 1px;
 }
+.feed-list.expanded-feed { max-height: 460px; }
 .feed-list::-webkit-scrollbar { width: 5px; }
 .feed-list::-webkit-scrollbar-thumb { background: rgba(145, 175, 210, 0.25); border-radius: 4px; }
 
