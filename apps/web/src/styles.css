@@ -286,6 +286,37 @@ button:focus-visible, input:focus-visible { outline: 2px solid #58e3bd; outline-
   color: #ffa8a3;
 }
 .demo-pill.alert > span { background: #ff524a; box-shadow: 0 0 10px #ff524a; }
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(12, 20, 31, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.lang-switch button {
+  border: 0;
+  background: transparent;
+  color: #96a8be;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  letter-spacing: .3px;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.lang-switch button:hover {
+  color: #eef5fc;
+}
+.lang-switch button.active {
+  background: linear-gradient(145deg, rgba(88, 227, 189, 0.24), rgba(24, 58, 52, 0.75));
+  color: #72f2ce;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
 .about-button {
   position: relative;
   overflow: hidden;

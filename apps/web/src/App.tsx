@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import aegisLogo from "./assets/aegis-logo.jpg";
+import { translations, type Language } from "./i18n";
 import NetworkGraph from "./NetworkGraph";
 import {
   createInitialFeed,
@@ -43,6 +44,15 @@ function App() {
   const [feed, setFeed] = useState<FeedItem[]>(createInitialFeed);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [alertMuted, setAlertMuted] = useState(false);
+  const [language, setLanguage] = useState<Language>(() =>
+    window.localStorage.getItem("aegis-flow-lang") === "hi" ? "hi" : "en",
+  );
+  const t = translations[language];
+
+  useEffect(() => {
+    window.localStorage.setItem("aegis-flow-lang", language);
+    document.documentElement.lang = language;
+  }, [language]);
 
   const [tps, setTps] = useState(1284);
   const [avgLatencyMs, setAvgLatencyMs] = useState(16);
@@ -489,12 +499,12 @@ function App() {
     const pct = (val: number) => Math.round((val / total) * 100);
 
     return [
-      { name: "Rapid pass-through", count: rapidCount, percent: pct(rapidCount), color: "mint" },
-      { name: "3+ Hop velocity burst", count: velocityCount, percent: pct(velocityCount), color: "violet" },
-      { name: "Shared mule beneficiary", count: sharedMuleCount, percent: pct(sharedMuleCount), color: "amber" },
-      { name: "Anomalous deposit outflow", count: outflowCount, percent: pct(outflowCount), color: "blue" },
+      { name: t.patterns.names.rapid, count: rapidCount, percent: pct(rapidCount), color: "mint" },
+      { name: t.patterns.names.velocity, count: velocityCount, percent: pct(velocityCount), color: "violet" },
+      { name: t.patterns.names.shared, count: sharedMuleCount, percent: pct(sharedMuleCount), color: "amber" },
+      { name: t.patterns.names.outflow, count: outflowCount, percent: pct(outflowCount), color: "blue" },
     ];
-  }, [flaggedAccounts, frozenNodes.length, links, feed]);
+  }, [flaggedAccounts, frozenNodes.length, links, feed, t]);
 
   const livePatternTotal = useMemo(
     () => livePatterns.reduce((sum, item) => sum + item.count, 0),
@@ -503,14 +513,14 @@ function App() {
 
   const stageLabel =
     attackStage === "frozen"
-      ? "MULE RING FROZEN · AUTO-LOCK"
+      ? t.stageLabels.frozen
       : attackStage === "layering"
-        ? "LAYERING DETECTED · 3 HOPS"
+        ? t.stageLabels.layering
         : attackStage === "deposit"
-          ? "ANOMALOUS DEPOSIT"
+          ? t.stageLabels.deposit
           : attackStage === "p2p"
-            ? "NORMAL P2P STREAM"
-            : "STANDBY · READY";
+            ? t.stageLabels.p2p
+            : t.stageLabels.ready;
 
   return (
     <div
@@ -526,7 +536,7 @@ function App() {
           </span>
         </a>
 
-        <div className="workspace-label">MONITOR</div>
+        <div className="workspace-label">{t.monitor}</div>
         <nav className="main-nav" aria-label="Main navigation">
           {navItems.map((item) => (
             <button
@@ -536,7 +546,7 @@ function App() {
               type="button"
             >
               <span className="nav-icon">{item.icon}</span>
-              <span>{item.label}</span>
+              <span>{t.sections[item.label]}</span>
               {item.label === "Alert queue" && (
                 <span className={`nav-count ${frozenNodes.length > 0 ? "frozen" : flaggedAccounts.length > 0 ? "warning" : ""}`}>
                   {flaggedAccounts.length}
@@ -563,15 +573,15 @@ function App() {
           <div className="analyst-card">
             <div className="analyst-avatar">U</div>
             <div className="analyst-info">
-              <strong>User</strong>
-              <span>Risk analyst</span>
+              <strong>{t.analystName}</strong>
+              <span>{t.analystRole}</span>
             </div>
             <div className="analyst-utility-icons" role="group" aria-label="Workspace quick actions">
               <button
                 type="button"
                 className={`utility-icon-btn ${alertMuted ? "muted" : ""}`}
-                data-tooltip={alertMuted ? "Unmute alerts" : "Mute alerts"}
-                aria-label={alertMuted ? "Unmute alerts" : "Mute alerts"}
+                data-tooltip={alertMuted ? t.unmuteAlerts : t.muteAlerts}
+                aria-label={alertMuted ? t.unmuteAlerts : t.muteAlerts}
                 onClick={() => setAlertMuted((prev) => !prev)}
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
@@ -581,8 +591,8 @@ function App() {
               <button
                 type="button"
                 className="utility-icon-btn"
-                data-tooltip="Platform & team info"
-                aria-label="Platform and team info"
+                data-tooltip={t.platformInfo}
+                aria-label={t.platformInfo}
                 onClick={() => setAboutOpen(true)}
               >
                 ···
@@ -596,7 +606,7 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumbs">
-            <strong>{section}</strong>
+            <strong>{t.sections[section]}</strong>
           </div>
           <div className="topbar-right">
             <span
@@ -610,10 +620,28 @@ function App() {
             >
               <span /> {stageLabel}
             </span>
+            <div className="lang-switch" role="group" aria-label="Language switcher">
+              <button
+                type="button"
+                className={language === "en" ? "active" : ""}
+                onClick={() => setLanguage("en")}
+                title="Switch to English"
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={language === "hi" ? "active" : ""}
+                onClick={() => setLanguage("hi")}
+                title="हिन्दी में बदलें"
+              >
+                हिं
+              </button>
+            </div>
             <button
               type="button"
               className="about-button"
-              aria-label="About Aegis Flow"
+              aria-label={t.about}
               onClick={() => setAboutOpen(true)}
             >
               <span className="about-icon" aria-hidden="true">
@@ -621,7 +649,7 @@ function App() {
                   <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3.1a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM6.8 7.2h2v4.6h1v1H6.2v-1h.9V8.2h-.3v-1Z" />
                 </svg>
               </span>
-              <span>About</span>
+              <span>{t.about}</span>
             </button>
             <div className="top-avatar">U</div>
           </div>
@@ -631,33 +659,33 @@ function App() {
           {/* SECTION 1: TOP KPI STRIP */}
           <section className="metrics-grid" aria-label="Live monitoring KPIs">
             <MetricCard
-              label="LIVE TRANSACTIONS / SEC"
+              label={t.kpi.tpsLabel}
               value={tps.toLocaleString("en-IN")}
-              change={mode === "attack" ? "Burst traffic detected" : "Real-time network throughput"}
+              change={mode === "attack" ? t.kpi.tpsBurst : t.kpi.tpsNormal}
               icon="↗"
               tone="mint"
               sparkline="spark-one"
             />
             <MetricCard
-              label="ACTIVE MULE RINGS"
+              label={t.kpi.ringsLabel}
               value={String(activeMuleRings).padStart(2, "0")}
-              change={activeMuleRings > 0 ? `${frozenNodes.length} accounts isolated` : "No active mule cluster"}
+              change={activeMuleRings > 0 ? t.kpi.ringsIsolated(frozenNodes.length) : t.kpi.ringsEmpty}
               icon="◎"
               tone={activeMuleRings > 0 ? "crimson" : "violet"}
               sparkline="spark-two"
             />
             <MetricCard
-              label="BLOCKED AMOUNT (₹)"
+              label={t.kpi.blockedLabel}
               value={formatInr(blockedAmountInr)}
-              change={blockedAmountInr > 0 ? "Protected via instant lock" : "Awaiting threshold trigger"}
+              change={blockedAmountInr > 0 ? t.kpi.blockedProtected : t.kpi.blockedWait}
               icon="₹"
               tone="amber"
               sparkline="spark-three"
             />
             <MetricCard
-              label="AVG FREEZE LATENCY"
+              label={t.kpi.latencyLabel}
               value={`${avgLatencyMs} ms`}
-              change="SLA target < 25 ms"
+              change={t.kpi.latencySla}
               badge="< 25 ms"
               icon="⚡"
               tone="blue"
@@ -671,27 +699,29 @@ function App() {
               <div className="panel flow-panel">
                 <div className="panel-heading">
                   <div>
-                    <div className="section-kicker">3D THREE.JS MAP · INTERACTIVE ORBIT</div>
-                    <h2>Live Fraud Graph</h2>
+                    <div className="section-kicker">{t.graph.kicker}</div>
+                    <h2>{t.graph.title}</h2>
                   </div>
                   <div className="graph-pills">
                     <span className={`graph-live-pill ${attackStage === "frozen" ? "frozen" : ""}`}>
-                      <i /> {attackStage === "frozen" ? `${frozenNodes.length} ACCOUNTS LOCKED` : "REAL-TIME 3D"}
+                      <i />{" "}
+                      {attackStage === "frozen"
+                        ? t.graph.lockedPill(frozenNodes.length)
+                        : t.graph.realtimePill}
                     </span>
                   </div>
                 </div>
                 <div className="graph-summary">
-                  <strong>{nodes.length} <span>accounts</span></strong>
+                  <strong>{nodes.length} <span>{t.graph.accounts}</span></strong>
                   <span className="graph-summary-divider" />
-                  <strong>{links.filter((l) => l.active).length} <span>active hops</span></strong>
-                  <span className="graph-summary-note">
-                    Drag to rotate 3D · Scroll to zoom · Click any node to inspect
-                  </span>
+                  <strong>{links.filter((l) => l.active).length} <span>{t.graph.activeHops}</span></strong>
+                  <span className="graph-summary-note">{t.graph.hint}</span>
                 </div>
                 <NetworkGraph
                   nodes={nodes}
                   links={links}
                   mode={mode}
+                  language={language}
                   selectedAccountId={selectedAccountId}
                   onSelectAccount={(id) => setSelectedAccountId(id)}
                   heightClass="tall"
@@ -706,16 +736,16 @@ function App() {
               <div className="panel feed-panel">
                 <div className="panel-heading">
                   <div>
-                    <div className="section-kicker">REAL-TIME STREAM</div>
-                    <h2>Live Alert &amp; Tx Feed</h2>
+                    <div className="section-kicker">{t.feed.kicker}</div>
+                    <h2>{t.feed.title}</h2>
                   </div>
                   <span className="feed-status-dot">
-                    {feedPaused ? "Paused" : "Auto-stream"}
+                    {feedPaused ? t.feed.paused : t.feed.autoStream}
                   </span>
                 </div>
                 <div className="feed-meta-row">
-                  <span>Click any stream item to open Account Inspector</span>
-                  <span>{feed.length} events</span>
+                  <span>{t.feed.hint}</span>
+                  <span>{feed.length} {t.feed.events}</span>
                 </div>
                 <div
                   className="feed-list expanded-feed"
@@ -762,14 +792,14 @@ function App() {
               <div className="panel feed-panel">
                 <div className="panel-heading">
                   <div>
-                    <div className="section-kicker">RISK SIGNALS</div>
-                    <h2>Pattern Breakdown</h2>
+                    <div className="section-kicker">{t.patterns.kicker}</div>
+                    <h2>{t.patterns.title}</h2>
                   </div>
                 </div>
                 <div className="patterns-wrap">
                   <div className="pattern-total">
                     <strong>{livePatternTotal}</strong>
-                    <span>live risk signals synced across {flaggedAccounts.length} flagged accounts</span>
+                    <span>{t.patterns.summary(flaggedAccounts.length)}</span>
                   </div>
                   <div className="pattern-list">
                     {livePatterns.map((p) => (
@@ -787,20 +817,20 @@ function App() {
               <div className="alerts-heading">
                 <div>
                   <div className="section-kicker">
-                    {section === "Investigations" ? "FROZEN & ISOLATED ACCOUNTS" : "NEEDS ATTENTION"}{" "}
+                    {section === "Investigations" ? t.table.frozenKicker : t.table.attentionKicker}{" "}
                     <span className="heading-count">
                       {section === "Investigations" ? frozenNodes.length : flaggedAccounts.length}
                     </span>
                   </div>
-                  <h2>{section === "Investigations" ? "Account Freeze Ledger" : "Priority Flagged Accounts"}</h2>
+                  <h2>{section === "Investigations" ? t.table.frozenTitle : t.table.attentionTitle}</h2>
                 </div>
                 <div className="alerts-actions-right">
                   <label className="search-field">
                     <span>⌕</span>
                     <input
-                      aria-label="Search flagged accounts"
+                      aria-label={t.table.searchPlaceholder}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search account or flag..."
+                      placeholder={t.table.searchPlaceholder}
                       value={query}
                     />
                   </label>
@@ -810,7 +840,7 @@ function App() {
                       type="button"
                       onClick={() => setSection("Alert queue")}
                     >
-                      View all <span>→</span>
+                      {t.table.viewAll} <span>→</span>
                     </button>
                   )}
                 </div>
@@ -820,13 +850,13 @@ function App() {
                 <table>
                   <thead>
                     <tr>
-                      <th>ACCOUNT</th>
-                      <th>ROLE</th>
-                      <th>VELOCITY / SIGNAL</th>
-                      <th>EXPOSURE (₹)</th>
-                      <th>RISK SCORE</th>
-                      <th>FREEZE LATENCY</th>
-                      <th>STATUS</th>
+                      <th>{t.table.cols.account}</th>
+                      <th>{t.table.cols.role}</th>
+                      <th>{t.table.cols.signal}</th>
+                      <th>{t.table.cols.exposure}</th>
+                      <th>{t.table.cols.risk}</th>
+                      <th>{t.table.cols.latency}</th>
+                      <th>{t.table.cols.status}</th>
                       <th />
                     </tr>
                   </thead>
@@ -850,7 +880,7 @@ function App() {
                         </td>
                         <td className="role-cell">{acc.role.toUpperCase()}</td>
                         <td>
-                          <span className="pattern-name">{acc.velocityFlag ?? "Elevated cluster link"}</span>
+                          <span className="pattern-name">{acc.velocityFlag ?? t.table.elevatedDefault}</span>
                         </td>
                         <td className="amount-cell">{formatInr(acc.balanceInr)}</td>
                         <td><RiskScore score={acc.riskScore} /></td>
@@ -860,10 +890,10 @@ function App() {
                         <td>
                           <span className={`status-pill ${acc.status}`}>
                             {acc.status === "frozen"
-                              ? "FROZEN · LOCKED"
+                              ? t.table.statusFrozen
                               : acc.status === "elevated"
-                                ? "FLAGGED · REVIEW"
-                                : "NORMAL"}
+                                ? t.table.statusFlagged
+                                : t.table.statusNormal}
                           </span>
                         </td>
                         <td>
@@ -875,7 +905,7 @@ function App() {
                               setSelectedAccountId(acc.id);
                             }}
                           >
-                            Inspect
+                            {t.table.inspect}
                           </button>
                         </td>
                       </tr>
@@ -884,8 +914,8 @@ function App() {
                       <tr>
                         <td className="empty-state" colSpan={8}>
                           {section === "Investigations"
-                            ? "No frozen accounts yet. Trigger Rapid Layering Attack or freeze manually via Inspector."
-                            : "No flagged accounts match your search."}
+                            ? t.table.emptyFrozen
+                            : t.table.emptySearch}
                         </td>
                       </tr>
                     )}
@@ -897,16 +927,16 @@ function App() {
         </div>
 
         {/* SECTION 4: BOTTOM — LIVE DEMO CONTROL BAR */}
-        <footer className="demo-control-bar" aria-label="Live Demo Control Bar">
+        <footer className="demo-control-bar" aria-label={t.demoBar.kicker}>
           <div className="demo-bar-left">
-            <span className="demo-bar-kicker">LIVE DEMO CONTROL BAR</span>
+            <span className="demo-bar-kicker">{t.demoBar.kicker}</span>
             {attackStage !== "ready" && (
               <span className="demo-bar-hint">
                 {attackStage === "frozen"
-                  ? "Mule ring frozen in < 25 ms. Click any red node or feed row to test manual unfreeze."
+                  ? t.demoBar.hintFrozen
                   : attackStage === "layering"
-                    ? "Anomalous deposit hopping across 3D nodes..."
-                    : "Normal P2P traffic streaming cleanly."}
+                    ? t.demoBar.hintLayering
+                    : t.demoBar.hintP2p}
               </span>
             )}
           </div>
@@ -916,21 +946,21 @@ function App() {
               className={`demo-btn normal ${mode === "normal" ? "active" : ""}`}
               onClick={handleStartNormalP2P}
             >
-              ● Normal P2P Flow
+              {t.demoBar.normalBtn}
             </button>
             <button
               type="button"
               className={`demo-btn attack ${mode === "attack" ? "active" : ""}`}
               onClick={handleStartAttack}
             >
-              ⚡ Rapid Layering Attack
+              {t.demoBar.attackBtn}
             </button>
             <button
               type="button"
               className="demo-btn reset"
               onClick={handleReset}
             >
-              ↺ Reset
+              {t.demoBar.resetBtn}
             </button>
           </div>
         </footer>
@@ -952,7 +982,7 @@ function App() {
           >
             <div className="drawer-header">
               <div>
-                <div className="section-kicker">ACCOUNT INSPECTOR DRAWER</div>
+                <div className="section-kicker">{t.drawer.kicker}</div>
                 <h2 id="inspector-title">
                   {selectedAccount.status === "frozen" ? "🔒 " : ""}
                   {selectedAccount.label}
@@ -961,7 +991,7 @@ function App() {
               </div>
               <button
                 className="modal-close"
-                aria-label="Close account inspector"
+                aria-label={t.drawer.close}
                 onClick={() => setSelectedAccountId(null)}
                 type="button"
               >
@@ -971,41 +1001,41 @@ function App() {
 
             <div className={`drawer-status-banner ${selectedAccount.status}`}>
               {selectedAccount.status === "frozen"
-                ? `ACCOUNT FROZEN & LOCKED (${selectedAccount.freezeLatencyMs ?? 14} ms)`
+                ? t.drawer.frozenBanner(selectedAccount.freezeLatencyMs ?? 14)
                 : selectedAccount.status === "elevated"
-                  ? "ELEVATED VELOCITY SIGNAL — REVIEW RECOMMENDED"
-                  : "ACCOUNT ACTIVE — NORMAL P2P PROFILE"}
+                  ? t.drawer.elevatedBanner
+                  : t.drawer.normalBanner}
             </div>
 
             <dl className="detail-list">
               <div>
-                <dt>Risk Score</dt>
+                <dt>{t.drawer.riskScore}</dt>
                 <dd><RiskScore score={selectedAccount.riskScore} /></dd>
               </div>
               <div>
-                <dt>Velocity Flag</dt>
-                <dd>{selectedAccount.velocityFlag ?? "None detected"}</dd>
+                <dt>{t.drawer.velocityFlag}</dt>
+                <dd>{selectedAccount.velocityFlag ?? t.drawer.noFlag}</dd>
               </div>
               <div>
-                <dt>Account Exposure</dt>
+                <dt>{t.drawer.exposure}</dt>
                 <dd>{formatInr(selectedAccount.balanceInr)}</dd>
               </div>
               <div>
-                <dt>Blocked Amount</dt>
+                <dt>{t.drawer.blocked}</dt>
                 <dd>{formatInr(selectedAccount.blockedAmountInr)}</dd>
               </div>
               <div>
-                <dt>Freeze Latency</dt>
+                <dt>{t.drawer.latency}</dt>
                 <dd>
                   {selectedAccount.freezeLatencyMs
                     ? `${selectedAccount.freezeLatencyMs} ms (< 25 ms SLA)`
-                    : "Ready (< 25 ms SLA)"}
+                    : t.drawer.readySla}
                 </dd>
               </div>
             </dl>
 
             <div className="hop-trace">
-              <div className="section-kicker">OBSERVED HOP PATH</div>
+              <div className="section-kicker">{t.drawer.hopPath}</div>
               <div className="hop-chain">
                 {selectedAccount.hops.map((hop, idx) => (
                   <span key={`${hop}-${idx}`} className="hop-chip">
@@ -1023,15 +1053,15 @@ function App() {
                 onClick={() => handleToggleFreeze(selectedAccount.id)}
               >
                 {selectedAccount.status === "frozen"
-                  ? "🔓 Manual Unfreeze Account"
-                  : "🔒 Manual Freeze Account"}
+                  ? t.drawer.unfreezeBtn
+                  : t.drawer.freezeBtn}
               </button>
               <button
                 type="button"
                 className="outline-button"
                 onClick={() => setSelectedAccountId(null)}
               >
-                Close
+                {t.drawer.close}
               </button>
             </div>
           </aside>
@@ -1053,12 +1083,12 @@ function App() {
           >
             <div className="drawer-header">
               <div>
-                <div className="section-kicker">ABOUT AEGIS FLOW</div>
-                <h2 id="about-modal-title">Platform &amp; Team Overview</h2>
+                <div className="section-kicker">{t.aboutModal.kicker}</div>
+                <h2 id="about-modal-title">{t.aboutModal.title}</h2>
               </div>
               <button
                 className="modal-close"
-                aria-label="Close About dialog"
+                aria-label={t.drawer.close}
                 onClick={() => setAboutOpen(false)}
                 type="button"
               >
@@ -1072,31 +1102,27 @@ function App() {
                 <div className="about-card-head">
                   <img src={aegisLogo} alt="Aegis Flow logo" className="about-app-logo" />
                   <div>
-                    <div className="section-kicker">ABOUT APP</div>
-                    <h3>Aegis Flow Shield</h3>
+                    <div className="section-kicker">{t.aboutModal.appKicker}</div>
+                    <h3>{t.aboutModal.appTitle}</h3>
                   </div>
                 </div>
-                <p className="about-lead">
-                  Real-time detection of suspicious pass-through &amp; multi-hop mule layering
-                  activity using an interactive 3D Three.js network map, live risk feed, and
-                  instant account lock controls.
-                </p>
+                <p className="about-lead">{t.aboutModal.appDesc}</p>
                 <dl className="detail-list compact">
                   <div>
-                    <dt>3D Engine</dt>
+                    <dt>{t.aboutModal.engine}</dt>
                     <dd>Three.js + OrbitControls</dd>
                   </div>
                   <div>
-                    <dt>Tech Stack</dt>
+                    <dt>{t.aboutModal.stack}</dt>
                     <dd>React 18 · TypeScript · Express</dd>
                   </div>
                   <div>
-                    <dt>Freeze Latency</dt>
+                    <dt>{t.aboutModal.sla}</dt>
                     <dd>&lt; 25 ms SLA</dd>
                   </div>
                   <div>
-                    <dt>Version</dt>
-                    <dd>v0.1.0 (Demo Prototype)</dd>
+                    <dt>{t.aboutModal.version}</dt>
+                    <dd>{t.aboutModal.versionVal}</dd>
                   </div>
                 </dl>
               </article>
@@ -1106,27 +1132,24 @@ function App() {
                 <div className="about-card-head">
                   <span className="metric-icon violet">✦</span>
                   <div>
-                    <div className="section-kicker">ABOUT MY TEAM</div>
-                    <h3>Team Aegis Flow</h3>
+                    <div className="section-kicker">{t.aboutModal.teamKicker}</div>
+                    <h3>{t.aboutModal.teamTitle}</h3>
                   </div>
                 </div>
-                <p className="about-lead">
-                  Built collaboratively to unify financial crime intelligence, 3D spatial graph
-                  visualization, and low-latency analyst workflows in one workspace.
-                </p>
+                <p className="about-lead">{t.aboutModal.teamDesc}</p>
                 <div className="team-list">
                   <div className="team-member">
                     <span className="team-avatar mint">NS</span>
                     <div>
                       <strong>Nishant Singh</strong>
-                      <small>Dashboard UI · 3D Three.js Visualization</small>
+                      <small>{t.aboutModal.roleNishant}</small>
                     </div>
                   </div>
                   <div className="team-member">
                     <span className="team-avatar blue">AD</span>
                     <div>
                       <strong>ADSingh-alpha</strong>
-                      <small>System Architecture · API &amp; Schema</small>
+                      <small>{t.aboutModal.roleAd}</small>
                     </div>
                   </div>
                 </div>
@@ -1139,7 +1162,7 @@ function App() {
             </div>
 
             <div className="drawer-status-banner">
-              Prototype Notice: Uses synthetic demo records only and does not connect to live bank accounts or move funds.
+              {t.aboutModal.notice}
             </div>
 
             <div className="about-actions">
@@ -1148,7 +1171,7 @@ function App() {
                 className="outline-button"
                 onClick={() => setAboutOpen(false)}
               >
-                Close
+                {t.drawer.close}
               </button>
             </div>
           </section>

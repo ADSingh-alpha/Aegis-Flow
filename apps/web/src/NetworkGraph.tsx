@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { translations, type Language } from "./i18n";
 import type { DemoMode, GraphAccountNode, GraphLink } from "./simulation";
 
 interface NetworkGraphProps {
   nodes: GraphAccountNode[];
   links: GraphLink[];
   mode: DemoMode;
+  language: Language;
   selectedAccountId: string | null;
   onSelectAccount: (accountId: string) => void;
   heightClass?: string;
@@ -73,10 +75,12 @@ export default function NetworkGraph({
   nodes,
   links,
   mode,
+  language,
   selectedAccountId,
   onSelectAccount,
   heightClass = "",
 }: NetworkGraphProps) {
+  const tg = translations[language].graph;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -720,7 +724,9 @@ export default function NetworkGraph({
                 </span>
               )}
               <span>•• {node.shortId}</span>
-              {node.status === "frozen" && <span className="frozen-tag">LOCKED</span>}
+              {node.status === "frozen" && (
+                <span className="frozen-tag">{language === "hi" ? "लॉक" : "LOCKED"}</span>
+              )}
               {node.status === "elevated" && <span className="risk-tag">{node.riskScore}</span>}
             </button>
           );
@@ -733,7 +739,7 @@ export default function NetworkGraph({
           className={`graph-tool-btn ${autoRotate ? "active" : ""}`}
           onClick={() => setAutoRotate((prev) => !prev)}
         >
-          {autoRotate ? "⟳ Orbit On" : "⏸ Orbit Off"}
+          {autoRotate ? tg.orbitOn : tg.orbitOff}
         </button>
         <span className="graph-toolbar-divider" aria-hidden="true" />
         <button
@@ -741,20 +747,20 @@ export default function NetworkGraph({
           className="graph-tool-btn"
           onClick={() => resetCameraRef.current?.()}
         >
-          ⌖ Reset View
+          {tg.resetView}
         </button>
       </div>
 
       {renderError && <p className="webgl-error" role="status">{renderError}</p>}
 
       <div className="network-legend" aria-label="Network graph legend">
-        <span><i className="legend-dot mint" /> Normal Account</span>
-        <span><i className="legend-dot amber" /> Flagged Mule</span>
-        <span><i className="legend-dot critical-dot" /> Frozen 🔒</span>
-        <span><i className="legend-arrow">→</i> Active Hop</span>
+        <span><i className="legend-dot mint" /> {tg.legendNormal}</span>
+        <span><i className="legend-dot amber" /> {tg.legendFlagged}</span>
+        <span><i className="legend-dot critical-dot" /> {tg.legendFrozen}</span>
+        <span><i className="legend-arrow">→</i> {tg.legendHop}</span>
       </div>
       <span className="network-node-count">
-        3D THREE.JS · {nodes.length} NODES · {activeEdges} ACTIVE LINKS · {frozenCount} LOCKED
+        {tg.statsLine(nodes.length, activeEdges, frozenCount)}
       </span>
     </div>
   );
