@@ -511,17 +511,6 @@ function App() {
     [livePatterns],
   );
 
-  const stageLabel =
-    attackStage === "frozen"
-      ? t.stageLabels.frozen
-      : attackStage === "layering"
-        ? t.stageLabels.layering
-        : attackStage === "deposit"
-          ? t.stageLabels.deposit
-          : attackStage === "p2p"
-            ? t.stageLabels.p2p
-            : t.stageLabels.ready;
-
   return (
     <div
       ref={appShellRef}
@@ -609,17 +598,6 @@ function App() {
             <strong>{t.sections[section]}</strong>
           </div>
           <div className="topbar-right">
-            <span
-              className={`demo-pill ${
-                attackStage === "frozen"
-                  ? "alert"
-                  : attackStage === "deposit" || attackStage === "layering"
-                    ? "warning"
-                    : ""
-              }`}
-            >
-              <span /> {stageLabel}
-            </span>
             <div className="lang-switch" role="group" aria-label="Language switcher">
               <button
                 type="button"
