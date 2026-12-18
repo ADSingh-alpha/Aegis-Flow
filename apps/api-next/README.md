@@ -69,10 +69,12 @@ npm start
 - `PATCH /api/users/:id/role` (`admin`) — Change user role + audit log
 - `PATCH /api/users/:id/status` (`admin`) — Activate/deactivate user (revokes active sessions on deactivation) + audit log
 
-### Alerts, Cases & Audit (`deny by default`)
+### Alerts, Ingestion, Detection, Graph & Cases (`deny by default`)
 - `GET /api/overview` (`analyst`, `reviewer`, `admin`)
 - `GET /api/alerts` (`analyst`, `reviewer`, `admin`)
 - `POST /api/alerts/:id/investigate` (`analyst`, `reviewer`, `admin`)
+- `POST /api/transactions/ingest` (`analyst`, `reviewer`, `admin`) — Idempotent ingestion keyed on `source_event_id` (`201` on insert, `200` on duplicate), followed by explainable mule-account detection (`velocity`, `passThrough`, `shortHoldingTime`, `unusualAmount`, `graph`), `risk_assessments` persistence, and deduplicated advisory alert generation (`003_detection_alerts.sql`)
+- `GET /api/graph` (`analyst`, `reviewer`, `admin`) — Bounded PostgreSQL account network (`nodes` with advisory risk scores/categories, `edges` with transaction counts/volumes, `limitNodes`, `limitEdges`, `offset`, `sinceHours`)
 - `POST /api/cases` (`analyst`, `reviewer`, `admin`) — Create case linked to an existing alert
 - `GET /api/cases` (`analyst`, `reviewer`, `admin`) — Filter (`status`, `assignedTo`, `alertId`) & paginate (`limit`, `offset`)
 - `GET /api/cases/:id` (`analyst`, `reviewer`, `admin`)

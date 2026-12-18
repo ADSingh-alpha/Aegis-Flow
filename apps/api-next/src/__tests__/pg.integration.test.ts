@@ -86,4 +86,43 @@ describeWithPg("PostgreSQL integration (isolated TEST_DATABASE_URL)", () => {
       .set("Authorization", `Bearer ${token}`);
     expect(afterLogout.status).toBe(401);
   });
+
+  it("handles concurrent idempotent transaction ingestion and graph query in PostgreSQL", async () => {
+    const app = createApp(pool, authConfig);
+
+    const loginRes = await request(app).post("/api/auth/login").send({
+      email: "pg-admin@aegis-flow.local",
+      password: "PgIntegrationAdminPass123!",
+    });
+    const token = loginRes.body.accessToken as string;
+
+    const payload = {
+      source_event_id: `PG-CONC-${Date.now()}`,
+      sender_account: "AC-10482",
+      receiver_account: "AC-29017",
+      amount: 4250,
+      currency: "USD",
+      occurred_at: new Date().toISOString(),
+    };
+
+    const responses = await Promise.all([
+      request(app).post("/api/transactions/ingest").set("Authorization", `Bearer ${token}`).send(payload),
+      request(app).post("/api/transactions/ingest").set("Authorization", `Bearer ${token}`).send(payload),
+      request(app).post("/api/transactions/ingest").set("Authorization", `Bearer ${token}`).send(payload),
+    ]);
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+
+    const txCount = await pool.query<{ count: number }>(
+      "SELECT COUNT(*)::int AS count FROM transactions WHERE source_event_id = $1",
+      [payload.source_event_id],
+    );
+    expect(txCount.rows[0]?.count).toBe(1);
+
+    const graphRes = await request(app)
+      .get("/api/graph?limitNodes=20&limitEdges=50")
+      .set("Authorization", `Bearer ${token}`);
+    expect(graphRes.status).toBe(200);
+    expect(graphRes.body.edges.length).toBeGreaterThanOrEqual(1);
+  });
 });

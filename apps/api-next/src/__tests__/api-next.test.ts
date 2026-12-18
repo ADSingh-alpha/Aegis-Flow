@@ -129,14 +129,14 @@ describe("2 & 3. Migration execution and duplicate prevention", () => {
     });
 
     const first = await runMigrations(pool);
-    expect(first.applied.map((m) => m.version)).toEqual(["001", "002"]);
+    expect(first.applied.map((m) => m.version)).toEqual(["001", "002", "003"]);
     expect(first.skipped).toEqual([]);
-    expect(pool.transactionLog).toEqual(["BEGIN", "COMMIT", "BEGIN", "COMMIT"]);
+    expect(pool.transactionLog).toEqual(["BEGIN", "COMMIT", "BEGIN", "COMMIT", "BEGIN", "COMMIT"]);
 
     const second = await runMigrations(pool);
     expect(second.applied).toEqual([]);
-    expect(second.skipped.map((m) => m.version)).toEqual(["001", "002"]);
-    expect(pool.transactionLog).toEqual(["BEGIN", "COMMIT", "BEGIN", "COMMIT"]);
+    expect(second.skipped.map((m) => m.version)).toEqual(["001", "002", "003"]);
+    expect(pool.transactionLog).toEqual(["BEGIN", "COMMIT", "BEGIN", "COMMIT", "BEGIN", "COMMIT"]);
   });
 
   it("rolls back migration transaction when SQL execution fails", async () => {

@@ -53,6 +53,38 @@ export class TransactionRepository {
     return result.rows.map(mapTransactionRow);
   }
 
+  async listAccountWindow(
+    accountId: string,
+    sinceIso: string,
+    untilIso: string,
+    limit = 500,
+  ): Promise<TransactionRecord[]> {
+    const result = await this.db.query<TransactionRow>(
+      `SELECT id, source_account_id, destination_account_id, amount, currency,
+              occurred_at, ingested_at, source_event_id
+       FROM transactions
+       WHERE (source_account_id = $1 OR destination_account_id = $1)
+         AND occurred_at >= $2
+         AND occurred_at <= $3
+       ORDER BY occurred_at ASC
+       LIMIT $4`,
+      [accountId, sinceIso, untilIso, limit],
+    );
+    return result.rows.map(mapTransactionRow);
+  }
+
+  async findBySourceEventId(sourceEventId: string): Promise<TransactionRecord | null> {
+    const result = await this.db.query<TransactionRow>(
+      `SELECT id, source_account_id, destination_account_id, amount, currency,
+              occurred_at, ingested_at, source_event_id
+       FROM transactions
+       WHERE source_event_id = $1
+       LIMIT 1`,
+      [sourceEventId],
+    );
+    return result.rows[0] ? mapTransactionRow(result.rows[0]) : null;
+  }
+
   async insertIdempotent(input: {
     id: string;
     sourceAccountId: string;

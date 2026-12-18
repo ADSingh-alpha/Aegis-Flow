@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { CaseDomainError } from "../repositories/case-repository.js";
+import { IngestDomainError } from "../services/ingestion-service.js";
 
 interface HttpOrDbError extends Error {
   status?: number;
@@ -31,7 +32,7 @@ export function errorHandler(
     return;
   }
 
-  if (error instanceof CaseDomainError) {
+  if (error instanceof CaseDomainError || error instanceof IngestDomainError) {
     response.status(error.statusCode).json({ error: error.message });
     return;
   }

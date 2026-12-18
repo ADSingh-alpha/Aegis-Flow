@@ -100,3 +100,81 @@ export interface CaseNoteRecord {
   note: string;
   createdAt: string;
 }
+
+export type RiskCategory = "Low Risk" | "Medium Risk" | "High Risk" | "Critical Risk";
+
+export interface SignalScores {
+  velocity: number;
+  passThrough: number;
+  shortHoldingTime: number;
+  unusualAmount: number;
+  graph: number;
+}
+
+export interface RiskAssessmentResult {
+  id?: string;
+  accountId: string;
+  accountRef: string;
+  riskScore: number;
+  riskCategory: RiskCategory;
+  triggeredRules: string[];
+  signalScores: SignalScores;
+  explanations: string[];
+  supportingTransactionIds: string[];
+  ruleVersion: string;
+  assessedAt: string;
+  advisoryOnly: true;
+}
+
+export interface GeneratedAlertSummary {
+  id: string;
+  alertCode: string;
+  accountId: string;
+  accountRef: string;
+  severity: AlertSeverity;
+  status: AlertStatus;
+  riskScore: number;
+  riskCategory: RiskCategory;
+  pattern: string;
+  ruleVersion: string;
+  action: "created" | "updated";
+}
+
+export interface IngestTransactionResult {
+  status: "ingested" | "duplicate";
+  duplicate: boolean;
+  transaction: TransactionRecord;
+  assessments: RiskAssessmentResult[];
+  alerts: GeneratedAlertSummary[];
+}
+
+export interface GraphNode {
+  id: string;
+  accountRef: string;
+  displayName: string;
+  countryCode: string | null;
+  riskScore: number | null;
+  riskCategory: RiskCategory | null;
+  advisoryOnly: true;
+}
+
+export interface GraphEdge {
+  source: string;
+  sourceRef: string;
+  target: string;
+  targetRef: string;
+  transactionCount: number;
+  volume: number;
+  currency: string;
+  lastTransactionAt: string;
+}
+
+export interface GraphResponse {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  pagination: {
+    limitNodes: number;
+    limitEdges: number;
+    offset: number;
+  };
+}
