@@ -73,7 +73,6 @@ export default function LoginGate({
   const strength = useMemo(() => evaluateKeyStrength(password), [password]);
 
   useEffect(() => {
-    if (dataMode !== "api-next") return;
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
@@ -106,7 +105,7 @@ export default function LoginGate({
         );
       })
       .finally(() => setGoogleLoading(false));
-  }, [dataMode, isHi, onAuthenticated]);
+  }, [isHi, onAuthenticated]);
 
   const handleGoogleSignIn = async () => {
     setError(null);
@@ -116,14 +115,6 @@ export default function LoginGate({
           ? "कृपया जारी रखने के लिए Aegis सलाहकार चार्टर स्वीकार करें।"
           : "Please agree to the Aegis Advisory Charter & Privacy Protocol.",
       );
-      return;
-    }
-
-    if (dataMode === "demo") {
-      onDemoEnter?.({
-        name: analystName.trim() || "Google Analyst",
-        email: email.trim() || "google.analyst@aegisflow.local",
-      });
       return;
     }
 
