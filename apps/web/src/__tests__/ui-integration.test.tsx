@@ -33,6 +33,8 @@ describe("Milestone 6 Frontend QA: UI Components, Demo Mode, RBAC & States", () 
     expect(html).toContain("Analyst Email");
     expect(html).toContain("Aegis Advisory Charter");
     expect(html).toContain("Launch Analyst Workspace");
+    expect(html).toContain("Continue with Google");
+    expect(html).not.toContain("Sign Up");
   });
 
   it("renders LoginGate with password toggle, strength bar, and session-expired notice", () => {

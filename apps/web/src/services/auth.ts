@@ -28,6 +28,28 @@ export async function login(email: string, password: string): Promise<LoginRespo
   return response;
 }
 
+export interface GoogleAuthUrlResponse {
+  authUrl: string;
+  state: string;
+}
+
+export async function getGoogleAuthUrl(): Promise<GoogleAuthUrlResponse> {
+  return requestApiNext<GoogleAuthUrlResponse>("/auth/google/url", {
+    method: "GET",
+    skipAuth: true,
+  });
+}
+
+export async function completeGoogleLogin(code: string, state: string): Promise<LoginResponse> {
+  const response = await requestApiNext<LoginResponse>("/auth/google/callback", {
+    method: "POST",
+    body: { code, state },
+    skipAuth: true,
+  });
+  setAccessToken(response.accessToken);
+  return response;
+}
+
 export async function getCurrentUser(): Promise<AuthUser> {
   const response = await requestApiNext<{ user: AuthUser }>("/auth/me");
   return response.user;

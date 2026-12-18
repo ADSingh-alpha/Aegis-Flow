@@ -43,12 +43,19 @@ export interface ApiNextConfig {
   pool: Omit<DatabaseConfig, "connectionString">;
 }
 
+export interface GoogleOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+}
+
 export interface AuthConfig {
   jwtSecret: string;
   jwtAccessTtlSeconds: number;
   bcryptCost: number;
   loginRateLimitMax: number;
   loginRateLimitWindowMs: number;
+  googleOAuth?: GoogleOAuthConfig;
 }
 
 /**
@@ -119,11 +126,24 @@ export function parseAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfi
     throw new Error(`Invalid api-next auth configuration: ${issues}`);
   }
 
+  const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  const googleRedirectUri = env.GOOGLE_REDIRECT_URI?.trim();
+  const googleOAuth =
+    googleClientId && googleClientSecret && googleRedirectUri
+      ? {
+          clientId: googleClientId,
+          clientSecret: googleClientSecret,
+          redirectUri: googleRedirectUri,
+        }
+      : undefined;
+
   return {
     jwtSecret: parsed.data.JWT_SECRET,
     jwtAccessTtlSeconds: parsed.data.JWT_ACCESS_TTL_SECONDS,
     bcryptCost: parsed.data.BCRYPT_COST,
     loginRateLimitMax: parsed.data.LOGIN_RATE_LIMIT_MAX,
     loginRateLimitWindowMs: parsed.data.LOGIN_RATE_LIMIT_WINDOW_MS,
+    googleOAuth,
   };
 }
