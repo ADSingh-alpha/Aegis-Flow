@@ -3,7 +3,7 @@ import aegisLogo from "./assets/aegis-logo.jpg";
 import CasesPanel from "./components/CasesPanel";
 import LiveAlertsPanel from "./components/LiveAlertsPanel";
 import LiveTransactionsPanel from "./components/LiveTransactionsPanel";
-import LoginGate from "./components/LoginGate";
+import LoginGate, { type DemoSessionProfile } from "./components/LoginGate";
 import { translations, type Language } from "./i18n";
 import NetworkGraph from "./NetworkGraph";
 import { ApiNextError, getAccessToken, onUnauthorized } from "./services/api-next";
@@ -79,6 +79,7 @@ function App() {
     configuredMode === "api-next" && !explicitDemoFallback ? "api-next" : "demo";
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [demoProfile, setDemoProfile] = useState<DemoSessionProfile | null>(null);
   const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
   const [liveOverview, setLiveOverview] = useState<OverviewResponse | null>(null);
   const [liveAlerts, setLiveAlerts] = useState<ApiAlert[]>([]);
@@ -156,9 +157,12 @@ function App() {
 
   const handleLogout = async () => {
     try {
-      await logout();
+      if (activeDataSource === "api-next" && authUser) {
+        await logout();
+      }
     } finally {
       setAuthUser(null);
+      setDemoProfile(null);
       setLiveOverview(null);
       setLiveAlerts([]);
       setLiveTransactions([]);
@@ -250,6 +254,7 @@ function App() {
 
     shell.addEventListener("pointermove", handlePointerMove);
     shell.addEventListener("pointerleave", handlePointerLeave);
+
     return () => {
       shell.removeEventListener("pointermove", handlePointerMove);
       shell.removeEventListener("pointerleave", handlePointerLeave);
@@ -672,6 +677,30 @@ function App() {
     [livePatterns],
   );
 
+  const isSignedIn = activeDataSource === "api-next" ? authUser !== null : demoProfile !== null;
+
+  if (!isSignedIn) {
+    return (
+      <LoginGate
+        dataMode={activeDataSource}
+        language={language}
+        sessionExpiredNotice={sessionExpiredNotice}
+        onAuthenticated={(user) => {
+          setSessionExpiredNotice(null);
+          setAuthUser(user);
+        }}
+        onDemoEnter={(profile) => {
+          setSessionExpiredNotice(null);
+          setDemoProfile(profile);
+        }}
+        onEnableDemoFallback={() => {
+          setExplicitDemoFallback(true);
+          setDemoProfile({ name: "Demo Presenter", email: "demo@aegisflow.local" });
+        }}
+      />
+    );
+  }
+
   return (
     <div
       ref={appShellRef}
@@ -742,18 +771,18 @@ function App() {
             <div className="analyst-avatar">
               {activeDataSource === "api-next" && authUser
                 ? authUser.email[0].toUpperCase()
-                : "U"}
+                : demoProfile?.name?.[0]?.toUpperCase() ?? "U"}
             </div>
             <div className="analyst-info">
               <strong>
                 {activeDataSource === "api-next" && authUser
                   ? authUser.email
-                  : t.analystName}
+                  : demoProfile?.name ?? t.analystName}
               </strong>
               <span>
                 {activeDataSource === "api-next" && authUser
                   ? `API-NEXT · ${authUser.role.toUpperCase()}`
-                  : t.analystRole}
+                  : demoProfile?.email ?? t.analystRole}
               </span>
             </div>
             <div className="analyst-utility-icons" role="group" aria-label="Workspace quick actions">
@@ -808,7 +837,7 @@ function App() {
                 {language === "hi" ? "लाइव API-Next पर लौटें" : "Return to API-Next"}
               </button>
             )}
-            {activeDataSource === "api-next" && authUser && (
+            {(activeDataSource === "api-next" ? authUser : demoProfile) && (
               <button
                 type="button"
                 className="outline-button"
@@ -851,24 +880,13 @@ function App() {
             <div className="top-avatar">
               {activeDataSource === "api-next" && authUser
                 ? authUser.email[0].toUpperCase()
-                : "U"}
+                : demoProfile?.name?.[0]?.toUpperCase() ?? "U"}
             </div>
           </div>
         </header>
 
         <div className="page-content">
-          {activeDataSource === "api-next" ? (
-            !authUser ? (
-              <LoginGate
-                language={language}
-                sessionExpiredNotice={sessionExpiredNotice}
-                onAuthenticated={(user) => {
-                  setSessionExpiredNotice(null);
-                  setAuthUser(user);
-                }}
-                onEnableDemoFallback={() => setExplicitDemoFallback(true)}
-              />
-            ) : (
+          {activeDataSource === "api-next" && authUser ? (
               <>
                 {liveConnectionError && (
                   <div className="api-banner error" role="alert">
@@ -1097,7 +1115,6 @@ function App() {
                   </section>
                 )}
               </>
-            )
           ) : (
             <>
           {/* SECTION 1: TOP KPI STRIP */}

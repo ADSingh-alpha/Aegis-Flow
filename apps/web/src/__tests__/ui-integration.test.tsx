@@ -14,7 +14,7 @@ describe("Milestone 6 Frontend QA: UI Components, Demo Mode, RBAC & States", () 
     vi.unstubAllGlobals();
   });
 
-  it("renders App in default synthetic demo mode with navigation, KPI strip, and demo control bar", () => {
+  it("renders full-screen Three.js Aegis Flow login page on initial load in default demo mode", () => {
     vi.stubGlobal("window", {
       localStorage: {
         getItem: () => null,
@@ -26,29 +26,32 @@ describe("Milestone 6 Frontend QA: UI Components, Demo Mode, RBAC & States", () 
     });
 
     const html = renderToStaticMarkup(<App />);
+    expect(html).toContain("login-three-canvas");
     expect(html).toContain("SYNTHETIC DEMO DATA");
-    expect(html).toContain("Overview");
-    expect(html).toContain("Alert queue");
-    expect(html).toContain("Network graph");
-    expect(html).toContain("Investigations");
-    expect(html).toContain("Normal P2P Flow");
-    expect(html).toContain("Rapid Layering Attack");
-    expect(html).toContain("Reset");
+    expect(html).toContain("Sign In");
+    expect(html).toContain("Demo Access");
+    expect(html).toContain("Analyst Email");
+    expect(html).toContain("Aegis Advisory Charter");
+    expect(html).toContain("Launch Analyst Workspace");
   });
 
-  it("renders LoginGate without hardcoded passwords and shows session-expired notice", () => {
+  it("renders LoginGate with password toggle, strength bar, and session-expired notice", () => {
     const html = renderToStaticMarkup(
       <LoginGate
+        dataMode="api-next"
         language="en"
         sessionExpiredNotice="Session expired"
         onAuthenticated={() => undefined}
         onEnableDemoFallback={() => undefined}
       />,
     );
-    expect(html).toContain("Analyst Authentication Required");
+    expect(html).toContain("login-three-canvas");
+    expect(html).toContain("LIVE API-NEXT :4001");
     expect(html).toContain("Session expired");
     expect(html).toContain('type="email"');
     expect(html).toContain('type="password"');
+    expect(html).toContain("Security key strength");
+    expect(html).toContain("Sign In to Aegis Flow");
     expect(html).toContain("Preview Synthetic Demo Fallback");
   });
 
