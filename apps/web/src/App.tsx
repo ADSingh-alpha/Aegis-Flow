@@ -816,16 +816,18 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs">
             <strong>{t.sections[section]}</strong>
-            <span
-              className={`mode-pill ${activeDataSource === "api-next" ? "live" : "demo"}`}
-              title={
-                activeDataSource === "api-next"
-                  ? "Connected to PostgreSQL-backed apps/api-next"
-                  : "Using in-browser synthetic demo data"
-              }
-            >
-              {activeDataSource === "api-next" ? "LIVE API-NEXT" : "SYNTHETIC DEMO DATA"}
-            </span>
+            {(activeDataSource === "api-next" || explicitDemoFallback) && (
+              <span
+                className={`mode-pill ${activeDataSource === "api-next" ? "live" : "demo"}`}
+                title={
+                  activeDataSource === "api-next"
+                    ? "Connected to PostgreSQL-backed apps/api-next"
+                    : "Explicit synthetic demo fallback active"
+                }
+              >
+                {activeDataSource === "api-next" ? "LIVE API-NEXT" : "SYNTHETIC DEMO DATA"}
+              </span>
+            )}
           </div>
           <div className="topbar-right">
             {configuredMode === "api-next" && explicitDemoFallback && (

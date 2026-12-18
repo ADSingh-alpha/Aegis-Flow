@@ -146,11 +146,11 @@ export default function LoginGate({
         </div>
       </header>
 
-      <div className="login-mode-corner">
-        <span className={`mode-pill ${dataMode === "api-next" ? "live" : "demo"}`}>
-          {dataMode === "api-next" ? "LIVE API-NEXT :4001" : "SYNTHETIC DEMO DATA"}
-        </span>
-      </div>
+      {dataMode === "api-next" && (
+        <div className="login-mode-corner">
+          <span className="mode-pill live">LIVE API-NEXT :4001</span>
+        </div>
+      )}
 
       <div className="login-portal-center">
 

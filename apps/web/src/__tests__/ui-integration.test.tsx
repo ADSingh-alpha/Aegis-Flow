@@ -27,7 +27,7 @@ describe("Milestone 6 Frontend QA: UI Components, Demo Mode, RBAC & States", () 
 
     const html = renderToStaticMarkup(<App />);
     expect(html).toContain("login-three-canvas");
-    expect(html).toContain("SYNTHETIC DEMO DATA");
+    expect(html).not.toContain("SYNTHETIC DEMO DATA");
     expect(html).toContain("Sign In");
     expect(html).toContain("Demo Access");
     expect(html).toContain("Analyst Email");
