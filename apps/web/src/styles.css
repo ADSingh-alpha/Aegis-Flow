@@ -132,6 +132,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #2cf3ff; outline-
 .nav-count.frozen { border-color: rgba(255, 82, 74, 0.45); background: rgba(255, 82, 74, 0.18); color: #ff9c96; }
 
 .sidebar-bottom {
+  position: relative;
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid rgba(164, 198, 232, 0.12);
@@ -177,19 +178,133 @@ button:focus-visible, input:focus-visible { outline: 2px solid #2cf3ff; outline-
 }
 .analyst-avatar, .top-avatar { display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 700; position: relative; z-index: 1; }
 .analyst-avatar {
-  width: 33px; height: 33px; color: #dcf7ff;
+  width: 33px; height: 33px; flex-shrink: 0; color: #dcf7ff;
   background: linear-gradient(145deg, #008cff, #003e9e);
   border: 1px solid rgba(44, 243, 255, 0.48);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(180, 245, 255, 0.4);
   transition: box-shadow .22s, transform .22s var(--ease-spring);
 }
+.analyst-card.clickable {
+  cursor: pointer;
+}
+.analyst-card.menu-open {
+  border-color: rgba(44, 243, 255, 0.58);
+  box-shadow:
+    0 22px 42px -10px rgba(0, 0, 0, 0.9),
+    0 0 26px -4px rgba(0, 195, 255, 0.36),
+    inset 0 1px 0 rgba(140, 238, 255, 0.3);
+}
 .analyst-card:hover .analyst-avatar {
   transform: scale(1.06);
   box-shadow: 0 0 18px rgba(0, 200, 255, 0.62), inset 0 1px 1px rgba(200, 248, 255, 0.5);
 }
-.analyst-info { display: grid; gap: 2px; font-size: 10px; position: relative; z-index: 1; }
+.analyst-info { display: grid; gap: 2px; font-size: 10px; min-width: 0; flex: 1; position: relative; z-index: 1; }
+.analyst-info strong,
+.analyst-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .analyst-info strong { color: #f2f7fd; font-size: 11px; }
 .analyst-info span { color: var(--muted); font-size: 9px; }
+
+.user-profile-popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 10;
+  padding: 13px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(6, 18, 40, 0.96) 0%, rgba(2, 8, 20, 0.98) 100%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(44, 240, 255, 0.38);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.88), 0 0 26px -8px rgba(0, 195, 255, 0.32), var(--specular-rim);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.user-popover-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.user-popover-title {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.user-popover-title strong {
+  color: #f0f7ff;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-popover-title span {
+  color: #7ea3cc;
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-popover-close {
+  width: 24px;
+  height: 24px;
+  font-size: 15px;
+  line-height: 16px;
+  flex-shrink: 0;
+}
+.user-popover-details {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(48, 178, 255, 0.16);
+  display: grid;
+  gap: 6px;
+  font-size: 10px;
+}
+.user-popover-details > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.user-popover-details dt { color: #7ea3cc; }
+.user-popover-details dd { margin: 0; color: #e8f4ff; font-weight: 600; }
+.user-status-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #4ef5ff !important;
+}
+.user-status-active i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2cf3ff;
+  box-shadow: 0 0 8px #2cf3ff;
+}
+.user-popover-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.user-signout-btn {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 82, 74, 0.48);
+  background: rgba(255, 82, 74, 0.16);
+  color: #ffa39e;
+  font-size: 10px;
+  font-weight: 700;
+  transition: transform .15s var(--ease-spring), background .15s, border-color .15s;
+}
+.user-signout-btn:hover {
+  background: rgba(255, 82, 74, 0.28);
+  border-color: rgba(255, 112, 104, 0.72);
+  color: #ffe3e1;
+  transform: translateY(-1px);
+}
 .analyst-utility-icons {
   margin-left: auto;
   display: inline-flex;

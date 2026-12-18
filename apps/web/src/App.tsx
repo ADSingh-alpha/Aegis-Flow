@@ -55,6 +55,7 @@ function App() {
   const [links, setLinks] = useState<GraphLink[]>(createInitialLinks);
   const [feed, setFeed] = useState<FeedItem[]>(createInitialFeed);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [alertMuted, setAlertMuted] = useState(false);
   const [language, setLanguage] = useState<Language>(() =>
     window.localStorage.getItem("aegis-flow-lang") === "hi" ? "hi" : "en",
@@ -163,6 +164,7 @@ function App() {
     } finally {
       setAuthUser(null);
       setDemoProfile(null);
+      setUserMenuOpen(false);
       setLiveOverview(null);
       setLiveAlerts([]);
       setLiveTransactions([]);
@@ -767,7 +769,93 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="analyst-card">
+          {userMenuOpen && (
+            <div className="user-profile-popover" role="dialog" aria-label="Logged in user details">
+              <div className="user-popover-head">
+                <div className="analyst-avatar">
+                  {activeDataSource === "api-next" && authUser
+                    ? authUser.email[0].toUpperCase()
+                    : demoProfile?.name?.[0]?.toUpperCase() ?? "U"}
+                </div>
+                <div className="user-popover-title">
+                  <strong>
+                    {activeDataSource === "api-next" && authUser
+                      ? authUser.email.split("@")[0]
+                      : demoProfile?.name ?? t.analystName}
+                  </strong>
+                  <span>
+                    {activeDataSource === "api-next" && authUser
+                      ? authUser.email
+                      : demoProfile?.email ?? "analyst@aegisflow.local"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="modal-close user-popover-close"
+                  aria-label={language === "hi" ? "बंद करें" : "Close"}
+                  onClick={() => setUserMenuOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+
+              <dl className="user-popover-details">
+                <div>
+                  <dt>{language === "hi" ? "भूमिका" : "Role"}</dt>
+                  <dd>
+                    {activeDataSource === "api-next" && authUser
+                      ? authUser.role.toUpperCase()
+                      : t.analystRole}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{language === "hi" ? "सत्र" : "Status"}</dt>
+                  <dd className="user-status-active">
+                    <i /> {language === "hi" ? "सक्रिय" : "Active"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{language === "hi" ? "मोड" : "Workspace"}</dt>
+                  <dd>{activeDataSource === "api-next" ? "API-Next (:4001)" : "Console"}</dd>
+                </div>
+              </dl>
+
+              <div className="user-popover-actions">
+                <button
+                  type="button"
+                  className="outline-button"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    setAboutOpen(true);
+                  }}
+                >
+                  {t.platformInfo}
+                </button>
+                <button
+                  type="button"
+                  className="user-signout-btn"
+                  onClick={() => void handleLogout()}
+                >
+                  {language === "hi" ? "साइन आउट" : "Sign Out"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={`analyst-card clickable ${userMenuOpen ? "menu-open" : ""}`}
+            role="button"
+            tabIndex={0}
+            aria-expanded={userMenuOpen}
+            aria-label={language === "hi" ? "उपयोगकर्ता विवरण खोलें" : "Open logged-in user details"}
+            onClick={() => setUserMenuOpen((prev) => !prev)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setUserMenuOpen((prev) => !prev);
+              }
+            }}
+          >
             <div className="analyst-avatar">
               {activeDataSource === "api-next" && authUser
                 ? authUser.email[0].toUpperCase()
@@ -791,7 +879,10 @@ function App() {
                 className={`utility-icon-btn ${alertMuted ? "muted" : ""}`}
                 data-tooltip={alertMuted ? t.unmuteAlerts : t.muteAlerts}
                 aria-label={alertMuted ? t.unmuteAlerts : t.muteAlerts}
-                onClick={() => setAlertMuted((prev) => !prev)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAlertMuted((prev) => !prev);
+                }}
               >
                 <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
                   <path d="M8 1.5a2.5 2.5 0 0 0-2.5 2.5v3.5a2.5 2.5 0 0 0 5 0V4A2.5 2.5 0 0 0 8 1.5ZM3.8 7.5a.7.7 0 0 0-1.4 0 5.6 5.6 0 0 0 4.9 5.56V14.5H5.5a.7.7 0 0 0 0 1.4h5a.7.7 0 0 0 0-1.4H8.7v-1.44A5.6 5.6 0 0 0 13.6 7.5a.7.7 0 0 0-1.4 0 4.2 4.2 0 1 1-8.4 0Z" />
@@ -800,9 +891,12 @@ function App() {
               <button
                 type="button"
                 className="utility-icon-btn"
-                data-tooltip={t.platformInfo}
-                aria-label={t.platformInfo}
-                onClick={() => setAboutOpen(true)}
+                data-tooltip={language === "hi" ? "उपयोगकर्ता और साइन आउट" : "Account & Sign Out"}
+                aria-label={language === "hi" ? "उपयोगकर्ता और साइन आउट" : "Account & Sign Out"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setUserMenuOpen((prev) => !prev);
+                }}
               >
                 ···
               </button>
@@ -837,15 +931,6 @@ function App() {
                 onClick={() => setExplicitDemoFallback(false)}
               >
                 {language === "hi" ? "लाइव API-Next पर लौटें" : "Return to API-Next"}
-              </button>
-            )}
-            {(activeDataSource === "api-next" ? authUser : demoProfile) && (
-              <button
-                type="button"
-                className="outline-button"
-                onClick={() => void handleLogout()}
-              >
-                {language === "hi" ? "साइन आउट" : "Sign Out"}
               </button>
             )}
             <div className="lang-switch" role="group" aria-label="Language switcher">
