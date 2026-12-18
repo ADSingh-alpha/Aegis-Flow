@@ -136,19 +136,23 @@ export default function LoginGate({
     <div className="login-portal-screen">
       <LoginThreeBackdrop />
 
-      <div className="login-portal-center">
-        <div className="login-brand-bar">
-          <img src={aegisLogo} alt="Aegis Flow logo" className="login-brand-logo" />
-          <div className="login-brand-text">
-            <strong>
-              Aegis<span>Flow</span>
-            </strong>
-            <small>FINNET AI · MULE DETECTION CONSOLE</small>
-          </div>
-          <span className={`mode-pill ${dataMode === "api-next" ? "live" : "demo"}`}>
-            {dataMode === "api-next" ? "LIVE API-NEXT :4001" : "SYNTHETIC DEMO DATA"}
-          </span>
+      <header className="login-brand-bar">
+        <img src={aegisLogo} alt="Aegis Flow logo" className="login-brand-logo" />
+        <div className="login-brand-text">
+          <strong>
+            Aegis<span>Flow</span>
+          </strong>
+          <small>FINNET AI · MULE DETECTION CONSOLE</small>
         </div>
+      </header>
+
+      <div className="login-mode-corner">
+        <span className={`mode-pill ${dataMode === "api-next" ? "live" : "demo"}`}>
+          {dataMode === "api-next" ? "LIVE API-NEXT :4001" : "SYNTHETIC DEMO DATA"}
+        </span>
+      </div>
+
+      <div className="login-portal-center">
 
         <section
           className="login-glass-card"
