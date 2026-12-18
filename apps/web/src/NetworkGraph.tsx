@@ -69,7 +69,7 @@ function createGlowTexture(): THREE.CanvasTexture {
 }
 
 const STATUS_COLORS = {
-  normal: 0x58e3bd,
+  normal: 0x2cf3ff,
   elevated: 0xf3c374,
   frozen: 0xff4d45,
 } as const;
@@ -131,7 +131,7 @@ export default function NetworkGraph({
     renderer.toneMappingExposure = 1.15;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0d1520, 0.024);
+    scene.fog = new THREE.FogExp2(0x020713, 0.024);
 
     const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.1, 120);
     const defaultCamPos = new THREE.Vector3(0, 7.6, 17.8);
@@ -160,7 +160,7 @@ export default function NetworkGraph({
     keyLight.position.set(10, 16, 12);
     scene.add(keyLight);
 
-    const mintFill = new THREE.PointLight(0x58e3bd, 1.6, 36);
+    const mintFill = new THREE.PointLight(0x00d8ff, 1.8, 36);
     mintFill.position.set(-9, 5, 8);
     scene.add(mintFill);
 
@@ -169,13 +169,13 @@ export default function NetworkGraph({
     scene.add(riskRim);
 
     // Cursor-reactive 3D PointLight for specular glass reflections & proximity glow
-    const cursorLight = new THREE.PointLight(0x70f5d0, 0, 15, 1.5);
+    const cursorLight = new THREE.PointLight(0x3af5ff, 0, 15, 1.5);
     scene.add(cursorLight);
 
     // 3D Spatial floor grid & concentric radar rings
     const floorGroup = new THREE.Group();
     floorGroup.position.y = -4.2;
-    const grid = new THREE.GridHelper(28, 28, 0x26444b, 0x16222c);
+    const grid = new THREE.GridHelper(28, 28, 0x0d4575, 0x071a33);
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     gridMaterials.forEach((mat) => {
       mat.transparent = true;
@@ -188,7 +188,7 @@ export default function NetworkGraph({
     [4.2, 8.2, 12.2].forEach((radius, idx) => {
       const ringGeo = new THREE.RingGeometry(radius - 0.03, radius + 0.03, 72);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: idx === 1 ? 0x58e3bd : 0x284352,
+        color: idx === 1 ? 0x00c8ff : 0x0e3b6e,
         transparent: true,
         opacity: idx === 1 ? 0.22 : 0.28,
         side: THREE.DoubleSide,
@@ -375,7 +375,7 @@ export default function NetworkGraph({
         const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
         const tubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.032 : 0.02, 8, false);
         const tubeMat = new THREE.MeshBasicMaterial({
-          color: link.kind === "layering" ? 0xf3a952 : 0x3b8694,
+          color: link.kind === "layering" ? 0xf3a952 : 0x138dff,
           transparent: true,
           opacity: link.active ? 0.78 : 0.08,
         });
@@ -384,7 +384,7 @@ export default function NetworkGraph({
 
         const glowTubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.09 : 0.055, 8, false);
         const glowTubeMat = new THREE.MeshBasicMaterial({
-          color: link.kind === "layering" ? 0xff9f45 : 0x58e3bd,
+          color: link.kind === "layering" ? 0xff9f45 : 0x2cf3ff,
           transparent: true,
           opacity: link.active ? 0.18 : 0,
           blending: THREE.AdditiveBlending,
@@ -395,7 +395,7 @@ export default function NetworkGraph({
         scene.add(glowTube);
 
         const arrowMat = new THREE.MeshBasicMaterial({
-          color: link.kind === "layering" ? 0xff9f43 : 0x67f0ca,
+          color: link.kind === "layering" ? 0xff9f43 : 0x4ef5ff,
           transparent: true,
           opacity: link.active ? 0.96 : 0,
         });
@@ -651,11 +651,11 @@ export default function NetworkGraph({
           lv.arrowMat.color.setHex(hasFrozenEndpoint ? 0xff7069 : 0xffca6b);
           lv.arrowMat.opacity = 0.98;
         } else {
-          lv.tubeMat.color.setHex(0x36808f);
+          lv.tubeMat.color.setHex(0x138dff);
           lv.tubeMat.opacity = modeRef.current === "attack" ? 0.32 : 0.62;
-          lv.glowTubeMat.color.setHex(0x58e3bd);
+          lv.glowTubeMat.color.setHex(0x2cf3ff);
           lv.glowTubeMat.opacity = modeRef.current === "attack" ? 0.08 : 0.16;
-          lv.arrowMat.color.setHex(0x67f0ca);
+          lv.arrowMat.color.setHex(0x4ef5ff);
           lv.arrowMat.opacity = 0.92;
         }
 
