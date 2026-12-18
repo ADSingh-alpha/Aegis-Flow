@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import aegisLogo from "./assets/aegis-logo.jpg";
+import CasesPanel from "./components/CasesPanel";
+import LiveAlertsPanel from "./components/LiveAlertsPanel";
+import LiveTransactionsPanel from "./components/LiveTransactionsPanel";
+import LoginGate from "./components/LoginGate";
 import { translations, type Language } from "./i18n";
 import NetworkGraph from "./NetworkGraph";
+import { ApiNextError, getAccessToken, onUnauthorized } from "./services/api-next";
+import { fetchAlerts, investigateAlert, type ApiAlert } from "./services/alerts";
+import { getCurrentUser, logout, type AuthUser } from "./services/auth";
+import { createCase } from "./services/cases";
+import { dataSourceConfig } from "./services/config";
+import { adaptGraphResponseToVisual, fetchGraph } from "./services/graph";
+import { fetchOverview, type OverviewResponse } from "./services/overview";
+import { fetchTransactions, type ApiTransaction } from "./services/transactions";
 import {
   createInitialFeed,
   createInitialLinks,
@@ -59,6 +71,131 @@ function App() {
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [feedPaused, setFeedPaused] = useState(false);
   const [query, setQuery] = useState("");
+
+  // API-NEXT mode state (PostgreSQL backend on port 4001)
+  const configuredMode = dataSourceConfig.mode;
+  const [explicitDemoFallback, setExplicitDemoFallback] = useState(false);
+  const activeDataSource =
+    configuredMode === "api-next" && !explicitDemoFallback ? "api-next" : "demo";
+
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
+  const [liveOverview, setLiveOverview] = useState<OverviewResponse | null>(null);
+  const [liveAlerts, setLiveAlerts] = useState<ApiAlert[]>([]);
+  const [liveTransactions, setLiveTransactions] = useState<ApiTransaction[]>([]);
+  const [liveGraphVisual, setLiveGraphVisual] = useState<{
+    nodes: GraphAccountNode[];
+    links: GraphLink[];
+  }>({ nodes: [], links: [] });
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveConnectionError, setLiveConnectionError] = useState<string | null>(null);
+  const [alertActionPendingId, setAlertActionPendingId] = useState<string | null>(null);
+  const [liveActionNotice, setLiveActionNotice] = useState<string | null>(null);
+  const [txFilters, setTxFilters] = useState<{ account: string; currency: string }>({
+    account: "",
+    currency: "",
+  });
+
+  useEffect(() => {
+    const unsubscribe = onUnauthorized(() => {
+      setAuthUser(null);
+      setSessionExpiredNotice("Your session expired or was revoked. Please sign in again.");
+    });
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    if (activeDataSource !== "api-next") return;
+    if (!getAccessToken() || authUser) return;
+    getCurrentUser()
+      .then((user) => setAuthUser(user))
+      .catch(() => {
+        /* unauthenticated until user signs in */
+      });
+  }, [activeDataSource, authUser]);
+
+  const refreshLiveWorkspace = useCallback(async () => {
+    if (activeDataSource !== "api-next" || !authUser) return;
+    setLiveLoading(true);
+    setLiveConnectionError(null);
+    try {
+      const [overviewRes, alertsRes, graphRes, txRes] = await Promise.all([
+        fetchOverview(),
+        fetchAlerts(),
+        fetchGraph({ limitNodes: 60, limitEdges: 120 }),
+        fetchTransactions({
+          account: txFilters.account.trim() || undefined,
+          currency: txFilters.currency || undefined,
+          limit: 50,
+          offset: 0,
+        }),
+      ]);
+      setLiveOverview(overviewRes);
+      setLiveAlerts(alertsRes);
+      setLiveGraphVisual(adaptGraphResponseToVisual(graphRes));
+      setLiveTransactions(txRes.transactions);
+    } catch (err) {
+      if (err instanceof ApiNextError && err.status === 401) {
+        return;
+      }
+      setLiveConnectionError(
+        err instanceof ApiNextError
+          ? err.message
+          : "Unable to connect to the API-Next backend.",
+      );
+    } finally {
+      setLiveLoading(false);
+    }
+  }, [activeDataSource, authUser, txFilters.account, txFilters.currency]);
+
+  useEffect(() => {
+    if (activeDataSource === "api-next" && authUser) {
+      void refreshLiveWorkspace();
+    }
+  }, [activeDataSource, authUser, refreshLiveWorkspace]);
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      setAuthUser(null);
+      setLiveOverview(null);
+      setLiveAlerts([]);
+      setLiveTransactions([]);
+      setLiveGraphVisual({ nodes: [], links: [] });
+      setLiveConnectionError(null);
+      setSessionExpiredNotice(null);
+    }
+  };
+
+  const handleInvestigateLiveAlert = async (alertId: string) => {
+    setAlertActionPendingId(alertId);
+    setLiveActionNotice(null);
+    try {
+      const updated = await investigateAlert(alertId);
+      setLiveActionNotice(`Alert ${updated.id} marked as investigating.`);
+      await refreshLiveWorkspace();
+    } catch (err) {
+      setLiveConnectionError(err instanceof ApiNextError ? err.message : "Investigation action failed.");
+    } finally {
+      setAlertActionPendingId(null);
+    }
+  };
+
+  const handleCreateCaseFromAlert = async (alertId: string) => {
+    setAlertActionPendingId(alertId);
+    setLiveActionNotice(null);
+    try {
+      const created = await createCase({ alertId });
+      setLiveActionNotice(`Case opened for ${created.alertCode}.`);
+      setSection("Investigations");
+      await refreshLiveWorkspace();
+    } catch (err) {
+      setLiveConnectionError(err instanceof ApiNextError ? err.message : "Could not create case.");
+    } finally {
+      setAlertActionPendingId(null);
+    }
+  };
 
   const appShellRef = useRef<HTMLDivElement>(null);
   const feedListRef = useRef<HTMLDivElement>(null);
@@ -454,9 +591,11 @@ function App() {
     return attackStage === "layering" ? 1 : 0;
   }, [frozenNodes.length, attackStage]);
 
+  const activeNodesForDrawer = activeDataSource === "api-next" ? liveGraphVisual.nodes : nodes;
+
   const selectedAccount = useMemo(
-    () => nodes.find((n) => n.id === selectedAccountId) ?? null,
-    [nodes, selectedAccountId],
+    () => activeNodesForDrawer.find((n) => n.id === selectedAccountId) ?? null,
+    [activeNodesForDrawer, selectedAccountId],
   );
 
   const flaggedAccounts = useMemo(
@@ -506,6 +645,28 @@ function App() {
     ];
   }, [flaggedAccounts, frozenNodes.length, links, feed, t]);
 
+  const liveApiPatterns = useMemo<PatternMetric[]>(() => {
+    const counts = new Map<string, number>();
+    for (const al of liveAlerts) {
+      const rules = al.triggeredRules && al.triggeredRules.length > 0 ? al.triggeredRules : [al.pattern];
+      for (const r of rules) {
+        counts.set(r, (counts.get(r) ?? 0) + 1);
+      }
+    }
+    const entries = Array.from(counts.entries());
+    const total = Math.max(
+      1,
+      entries.reduce((sum, [, count]) => sum + count, 0),
+    );
+    const colors: PatternMetric["color"][] = ["mint", "violet", "amber", "blue"];
+    return entries.map(([name, count], idx) => ({
+      name,
+      count,
+      percent: Math.round((count / total) * 100),
+      color: colors[idx % colors.length],
+    }));
+  }, [liveAlerts]);
+
   const livePatternTotal = useMemo(
     () => livePatterns.reduce((sum, item) => sum + item.count, 0),
     [livePatterns],
@@ -537,22 +698,40 @@ function App() {
               <span className="nav-icon">{item.icon}</span>
               <span>{t.sections[item.label]}</span>
               {item.label === "Alert queue" && (
-                <span className={`nav-count ${frozenNodes.length > 0 ? "frozen" : flaggedAccounts.length > 0 ? "warning" : ""}`}>
-                  {flaggedAccounts.length}
+                <span
+                  className={`nav-count ${
+                    activeDataSource === "api-next"
+                      ? liveAlerts.length > 0
+                        ? "warning"
+                        : ""
+                      : frozenNodes.length > 0
+                        ? "frozen"
+                        : flaggedAccounts.length > 0
+                          ? "warning"
+                          : ""
+                  }`}
+                >
+                  {activeDataSource === "api-next" ? liveAlerts.length : flaggedAccounts.length}
                 </span>
               )}
               {item.label === "Investigations" && (
-                <span className={`nav-count ${frozenNodes.length > 0 ? "frozen" : ""}`}>
-                  {frozenNodes.length}
+                <span className={`nav-count ${activeDataSource === "demo" && frozenNodes.length > 0 ? "frozen" : ""}`}>
+                  {activeDataSource === "api-next"
+                    ? liveAlerts.filter((a) => a.status === "investigating").length
+                    : frozenNodes.length}
                 </span>
               )}
               {item.label === "Live Alert & Tx Feed" && (
-                <span className={`nav-count ${alertFeedCount > 2 ? "warning" : ""}`}>
-                  {alertFeedCount}
+                <span className={`nav-count ${activeDataSource === "demo" && alertFeedCount > 2 ? "warning" : ""}`}>
+                  {activeDataSource === "api-next" ? liveTransactions.length : alertFeedCount}
                 </span>
               )}
               {item.label === "Pattern breakdown" && (
-                <span className="nav-count">{livePatternTotal}</span>
+                <span className="nav-count">
+                  {activeDataSource === "api-next"
+                    ? liveApiPatterns.reduce((s, p) => s + p.count, 0)
+                    : livePatternTotal}
+                </span>
               )}
             </button>
           ))}
@@ -560,10 +739,22 @@ function App() {
 
         <div className="sidebar-bottom">
           <div className="analyst-card">
-            <div className="analyst-avatar">U</div>
+            <div className="analyst-avatar">
+              {activeDataSource === "api-next" && authUser
+                ? authUser.email[0].toUpperCase()
+                : "U"}
+            </div>
             <div className="analyst-info">
-              <strong>{t.analystName}</strong>
-              <span>{t.analystRole}</span>
+              <strong>
+                {activeDataSource === "api-next" && authUser
+                  ? authUser.email
+                  : t.analystName}
+              </strong>
+              <span>
+                {activeDataSource === "api-next" && authUser
+                  ? `API-NEXT · ${authUser.role.toUpperCase()}`
+                  : t.analystRole}
+              </span>
             </div>
             <div className="analyst-utility-icons" role="group" aria-label="Workspace quick actions">
               <button
@@ -596,8 +787,36 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs">
             <strong>{t.sections[section]}</strong>
+            <span
+              className={`mode-pill ${activeDataSource === "api-next" ? "live" : "demo"}`}
+              title={
+                activeDataSource === "api-next"
+                  ? "Connected to PostgreSQL-backed apps/api-next"
+                  : "Using in-browser synthetic demo data"
+              }
+            >
+              {activeDataSource === "api-next" ? "LIVE API-NEXT" : "SYNTHETIC DEMO DATA"}
+            </span>
           </div>
           <div className="topbar-right">
+            {configuredMode === "api-next" && explicitDemoFallback && (
+              <button
+                type="button"
+                className="outline-button"
+                onClick={() => setExplicitDemoFallback(false)}
+              >
+                {language === "hi" ? "लाइव API-Next पर लौटें" : "Return to API-Next"}
+              </button>
+            )}
+            {activeDataSource === "api-next" && authUser && (
+              <button
+                type="button"
+                className="outline-button"
+                onClick={() => void handleLogout()}
+              >
+                {language === "hi" ? "साइन आउट" : "Sign Out"}
+              </button>
+            )}
             <div className="lang-switch" role="group" aria-label="Language switcher">
               <button
                 type="button"
@@ -629,11 +848,258 @@ function App() {
               </span>
               <span>{t.about}</span>
             </button>
-            <div className="top-avatar">U</div>
+            <div className="top-avatar">
+              {activeDataSource === "api-next" && authUser
+                ? authUser.email[0].toUpperCase()
+                : "U"}
+            </div>
           </div>
         </header>
 
         <div className="page-content">
+          {activeDataSource === "api-next" ? (
+            !authUser ? (
+              <LoginGate
+                language={language}
+                sessionExpiredNotice={sessionExpiredNotice}
+                onAuthenticated={(user) => {
+                  setSessionExpiredNotice(null);
+                  setAuthUser(user);
+                }}
+                onEnableDemoFallback={() => setExplicitDemoFallback(true)}
+              />
+            ) : (
+              <>
+                {liveConnectionError && (
+                  <div className="api-banner error" role="alert">
+                    <div>
+                      <strong>Backend Connection Error:</strong> {liveConnectionError}
+                    </div>
+                    <div className="row-actions-group">
+                      <button
+                        type="button"
+                        className="row-inspect-btn primary"
+                        onClick={() => void refreshLiveWorkspace()}
+                      >
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        className="row-inspect-btn"
+                        onClick={() => setExplicitDemoFallback(true)}
+                      >
+                        Switch to Synthetic Demo Fallback
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {liveActionNotice && (
+                  <div className="api-banner success" role="status">
+                    <span>{liveActionNotice}</span>
+                    <button
+                      type="button"
+                      className="row-inspect-btn"
+                      onClick={() => setLiveActionNotice(null)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                {/* SECTION 1: LIVE API-NEXT KPI STRIP */}
+                <section className="metrics-grid" aria-label="Live PostgreSQL monitoring KPIs">
+                  <MetricCard
+                    label="Persisted Transactions"
+                    value={
+                      liveOverview
+                        ? liveOverview.transactionsPerSecond.toLocaleString("en-IN")
+                        : liveLoading
+                          ? "..."
+                          : "—"
+                    }
+                    change="PostgreSQL transaction store"
+                    icon="↗"
+                    tone="mint"
+                    sparkline="spark-one"
+                  />
+                  <MetricCard
+                    label="Persisted Alerts"
+                    value={
+                      liveOverview
+                        ? String(liveOverview.alertsToday).padStart(2, "0")
+                        : liveLoading
+                          ? "..."
+                          : "—"
+                    }
+                    change={
+                      liveOverview
+                        ? `${liveOverview.accountsUnderReview} accounts under review`
+                        : "Waiting for overview"
+                    }
+                    icon="◎"
+                    tone={liveOverview && liveOverview.accountsUnderReview > 0 ? "crimson" : "violet"}
+                    sparkline="spark-two"
+                  />
+                  <MetricCard
+                    label="Open Alert Exposure"
+                    value={
+                      liveOverview
+                        ? liveOverview.estimatedExposure.toLocaleString("en-IN", {
+                            maximumFractionDigits: 2,
+                          })
+                        : liveLoading
+                          ? "..."
+                          : "—"
+                    }
+                    change="Needs review + investigating"
+                    icon="₹"
+                    tone="amber"
+                    sparkline="spark-three"
+                  />
+                  <MetricCard
+                    label="API-Next Network"
+                    value={
+                      liveOverview
+                        ? liveOverview.networkStatus.toUpperCase()
+                        : liveLoading
+                          ? "..."
+                          : "OFFLINE"
+                    }
+                    change={
+                      liveOverview
+                        ? `Updated ${new Date(liveOverview.asOf).toLocaleTimeString()}`
+                        : "Check port 4001"
+                    }
+                    badge="Advisory"
+                    icon="⚡"
+                    tone="blue"
+                    sparkline="spark-four"
+                  />
+                </section>
+
+                {(section === "Overview" || section === "Alert queue") && (
+                  <LiveAlertsPanel
+                    alerts={liveAlerts}
+                    loading={liveLoading}
+                    error={liveConnectionError}
+                    language={language}
+                    compact={section === "Overview"}
+                    actionPendingId={alertActionPendingId}
+                    onRefresh={() => void refreshLiveWorkspace()}
+                    onInvestigate={handleInvestigateLiveAlert}
+                    onCreateCase={handleCreateCaseFromAlert}
+                    onSelectAccount={(accId) => setSelectedAccountId(accId)}
+                    onViewAll={section === "Overview" ? () => setSection("Alert queue") : undefined}
+                  />
+                )}
+
+                {section === "Network graph" && (
+                  <section className="insight-grid expanded">
+                    <div className="panel flow-panel">
+                      <div className="panel-heading">
+                        <div>
+                          <div className="section-kicker">API-NEXT · POSTGRESQL GRAPH</div>
+                          <h2>{t.graph.title}</h2>
+                        </div>
+                        <div className="graph-pills">
+                          <span className="graph-live-pill">
+                            <i /> LIVE DATABASE GRAPH
+                          </span>
+                          <button
+                            type="button"
+                            className="outline-button"
+                            onClick={() => void refreshLiveWorkspace()}
+                            disabled={liveLoading}
+                          >
+                            {liveLoading ? "..." : "Refresh Graph"}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="graph-summary">
+                        <strong>
+                          {liveGraphVisual.nodes.length} <span>{t.graph.accounts}</span>
+                        </strong>
+                        <span className="graph-summary-divider" />
+                        <strong>
+                          {liveGraphVisual.links.length} <span>{t.graph.activeHops}</span>
+                        </strong>
+                        <span className="graph-summary-note">
+                          Persisted account relationships from GET /api/graph (bounded query).
+                        </span>
+                      </div>
+                      <NetworkGraph
+                        isLiveMode
+                        nodes={liveGraphVisual.nodes}
+                        links={liveGraphVisual.links}
+                        mode="idle"
+                        language={language}
+                        selectedAccountId={selectedAccountId}
+                        onSelectAccount={(id) => setSelectedAccountId(id)}
+                        heightClass="tall"
+                        emptyMessage="No persisted account transactions returned by GET /api/graph yet."
+                      />
+                    </div>
+                  </section>
+                )}
+
+                {section === "Live Alert & Tx Feed" && (
+                  <LiveTransactionsPanel
+                    transactions={liveTransactions}
+                    loading={liveLoading}
+                    error={liveConnectionError}
+                    accountFilter={txFilters.account}
+                    currencyFilter={txFilters.currency}
+                    language={language}
+                    onChangeFilters={setTxFilters}
+                    onRefresh={() => void refreshLiveWorkspace()}
+                    onIngested={refreshLiveWorkspace}
+                    onSelectAccount={(accRef) => setSelectedAccountId(accRef)}
+                  />
+                )}
+
+                {section === "Investigations" && (
+                  <CasesPanel
+                    currentUser={authUser}
+                    alerts={liveAlerts}
+                    language={language}
+                    onCaseMutated={refreshLiveWorkspace}
+                  />
+                )}
+
+                {section === "Pattern breakdown" && (
+                  <section className="insight-grid expanded">
+                    <div className="panel feed-panel">
+                      <div className="panel-heading">
+                        <div>
+                          <div className="section-kicker">API-NEXT · TRIGGERED RULES</div>
+                          <h2>{t.patterns.title}</h2>
+                        </div>
+                      </div>
+                      <div className="patterns-wrap">
+                        <div className="pattern-total">
+                          <strong>{liveApiPatterns.reduce((s, p) => s + p.count, 0)}</strong>
+                          <span>
+                            Aggregated rule signals across {liveAlerts.length} persisted alert(s).
+                          </span>
+                        </div>
+                        <div className="pattern-list">
+                          {liveApiPatterns.length > 0 ? (
+                            liveApiPatterns.map((p) => <PatternRow key={p.name} {...p} />)
+                          ) : (
+                            <p className="live-muted-note">
+                              No triggered detection rule signals recorded in persisted alerts yet.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                )}
+              </>
+            )
+          ) : (
+            <>
           {/* SECTION 1: TOP KPI STRIP */}
           <section className="metrics-grid" aria-label="Live monitoring KPIs">
             <MetricCard
@@ -902,46 +1368,73 @@ function App() {
               </div>
             </section>
           )}
+            </>
+          )}
         </div>
 
-        {/* SECTION 4: BOTTOM — LIVE DEMO CONTROL BAR */}
-        <footer className="demo-control-bar" aria-label={t.demoBar.kicker}>
-          <div className="demo-bar-left">
-            <span className="demo-bar-kicker">{t.demoBar.kicker}</span>
-            {attackStage !== "ready" && (
+        {/* SECTION 4: BOTTOM — LIVE DEMO CONTROL BAR (demo mode) or LIVE STATUS BAR (api-next mode) */}
+        {activeDataSource === "demo" ? (
+          <footer className="demo-control-bar" aria-label={t.demoBar.kicker}>
+            <div className="demo-bar-left">
+              <span className="demo-bar-kicker">{t.demoBar.kicker}</span>
+              {attackStage !== "ready" && (
+                <span className="demo-bar-hint">
+                  {attackStage === "frozen"
+                    ? t.demoBar.hintFrozen
+                    : attackStage === "layering"
+                      ? t.demoBar.hintLayering
+                      : t.demoBar.hintP2p}
+                </span>
+              )}
+            </div>
+            <div className="demo-bar-buttons">
+              <button
+                type="button"
+                className={`demo-btn normal ${mode === "normal" ? "active" : ""}`}
+                onClick={handleStartNormalP2P}
+              >
+                {t.demoBar.normalBtn}
+              </button>
+              <button
+                type="button"
+                className={`demo-btn attack ${mode === "attack" ? "active" : ""}`}
+                onClick={handleStartAttack}
+              >
+                {t.demoBar.attackBtn}
+              </button>
+              <button
+                type="button"
+                className="demo-btn reset"
+                onClick={handleReset}
+              >
+                {t.demoBar.resetBtn}
+              </button>
+            </div>
+          </footer>
+        ) : (
+          <footer className="demo-control-bar" aria-label="Live API-Next workspace controls">
+            <div className="demo-bar-left">
+              <span className="demo-bar-kicker">API-NEXT POSTGRESQL MODE</span>
               <span className="demo-bar-hint">
-                {attackStage === "frozen"
-                  ? t.demoBar.hintFrozen
-                  : attackStage === "layering"
-                    ? t.demoBar.hintLayering
-                    : t.demoBar.hintP2p}
+                {authUser
+                  ? `Authenticated as ${authUser.email} (${authUser.role}) · Advisory risk scoring only`
+                  : "Sign in to load live PostgreSQL monitoring views"}
               </span>
-            )}
-          </div>
-          <div className="demo-bar-buttons">
-            <button
-              type="button"
-              className={`demo-btn normal ${mode === "normal" ? "active" : ""}`}
-              onClick={handleStartNormalP2P}
-            >
-              {t.demoBar.normalBtn}
-            </button>
-            <button
-              type="button"
-              className={`demo-btn attack ${mode === "attack" ? "active" : ""}`}
-              onClick={handleStartAttack}
-            >
-              {t.demoBar.attackBtn}
-            </button>
-            <button
-              type="button"
-              className="demo-btn reset"
-              onClick={handleReset}
-            >
-              {t.demoBar.resetBtn}
-            </button>
-          </div>
-        </footer>
+            </div>
+            <div className="demo-bar-buttons">
+              {authUser && (
+                <button
+                  type="button"
+                  className="demo-btn normal active"
+                  onClick={() => void refreshLiveWorkspace()}
+                  disabled={liveLoading}
+                >
+                  {liveLoading ? "Refreshing..." : "Refresh Live Data"}
+                </button>
+              )}
+            </div>
+          </footer>
+        )}
       </main>
 
       {/* ACCOUNT INSPECTOR DRAWER (opens on clicking Feed item, 3D Node, or Table Row) */}
@@ -1025,15 +1518,21 @@ function App() {
             </div>
 
             <div className="drawer-actions">
-              <button
-                type="button"
-                className={selectedAccount.status === "frozen" ? "unfreeze-button" : "freeze-button"}
-                onClick={() => handleToggleFreeze(selectedAccount.id)}
-              >
-                {selectedAccount.status === "frozen"
-                  ? t.drawer.unfreezeBtn
-                  : t.drawer.freezeBtn}
-              </button>
+              {activeDataSource === "demo" ? (
+                <button
+                  type="button"
+                  className={selectedAccount.status === "frozen" ? "unfreeze-button" : "freeze-button"}
+                  onClick={() => handleToggleFreeze(selectedAccount.id)}
+                >
+                  {selectedAccount.status === "frozen"
+                    ? t.drawer.unfreezeBtn
+                    : t.drawer.freezeBtn}
+                </button>
+              ) : (
+                <span className="live-subtext">
+                  Advisory view only — real account actions require external authorized review.
+                </span>
+              )}
               <button
                 type="button"
                 className="outline-button"

@@ -1,5 +1,5 @@
 import type { QueryExecutor } from "../db/types.js";
-import type { TransactionRecord } from "../types.js";
+import type { TransactionRecord, TransactionWithAccountRefs } from "../types.js";
 
 interface TransactionRow {
   id: string;
@@ -10,6 +10,8 @@ interface TransactionRow {
   occurred_at: Date | string;
   ingested_at: Date | string;
   source_event_id: string;
+  source_account_ref?: string;
+  destination_account_ref?: string;
 }
 
 function mapTransactionRow(row: TransactionRow): TransactionRecord {
@@ -22,6 +24,14 @@ function mapTransactionRow(row: TransactionRow): TransactionRecord {
     occurredAt: row.occurred_at instanceof Date ? row.occurred_at.toISOString() : String(row.occurred_at),
     ingestedAt: row.ingested_at instanceof Date ? row.ingested_at.toISOString() : String(row.ingested_at),
     sourceEventId: row.source_event_id,
+  };
+}
+
+function mapTransactionWithRefsRow(row: TransactionRow): TransactionWithAccountRefs {
+  return {
+    ...mapTransactionRow(row),
+    sourceAccountRef: row.source_account_ref ?? row.source_account_id,
+    destinationAccountRef: row.destination_account_ref ?? row.destination_account_id,
   };
 }
 
@@ -38,6 +48,46 @@ export class TransactionRepository {
       [limit],
     );
     return result.rows.map(mapTransactionRow);
+  }
+
+  async listRecentWithRefs(filters: {
+    account?: string;
+    currency?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<TransactionWithAccountRefs[]> {
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+
+    if (filters.account) {
+      params.push(filters.account);
+      const idx = params.length;
+      conditions.push(`(src.external_ref = $${idx} OR dst.external_ref = $${idx})`);
+    }
+    if (filters.currency) {
+      params.push(filters.currency);
+      conditions.push(`t.currency = $${params.length}`);
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
+    const offset = Math.max(filters.offset ?? 0, 0);
+    params.push(limit, offset);
+
+    const result = await this.db.query<TransactionRow>(
+      `SELECT t.id, t.source_account_id, t.destination_account_id, t.amount, t.currency,
+              t.occurred_at, t.ingested_at, t.source_event_id,
+              src.external_ref AS source_account_ref,
+              dst.external_ref AS destination_account_ref
+       FROM transactions t
+       INNER JOIN accounts src ON src.id = t.source_account_id
+       INNER JOIN accounts dst ON dst.id = t.destination_account_id
+       ${whereClause}
+       ORDER BY t.occurred_at DESC
+       LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params,
+    );
+    return result.rows.map(mapTransactionWithRefsRow);
   }
 
   async listByAccount(accountId: string, limit = 50): Promise<TransactionRecord[]> {

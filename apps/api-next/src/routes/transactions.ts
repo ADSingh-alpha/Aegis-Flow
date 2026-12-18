@@ -3,7 +3,15 @@ import { z } from "zod";
 import type { AuthConfig } from "../config.js";
 import type { PoolLike } from "../db/types.js";
 import { createRequireAuth, requireRole, type AuthenticatedRequest } from "../middleware/auth.js";
+import { TransactionRepository } from "../repositories/transaction-repository.js";
 import { IngestionService } from "../services/ingestion-service.js";
+
+const listTransactionsQuerySchema = z.object({
+  account: z.string().trim().min(1).max(64).optional(),
+  currency: z.string().trim().regex(/^[A-Z]{3}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  offset: z.coerce.number().int().min(0).max(10000).optional(),
+});
 
 const ingestTransactionSchema = z
   .object({
@@ -32,8 +40,28 @@ const ingestTransactionSchema = z
 export function createTransactionsRouter(pool: PoolLike, authConfig: AuthConfig): Router {
   const router = Router();
   const ingestionService = new IngestionService(pool);
+  const transactionRepo = new TransactionRepository(pool);
   const requireAuth = createRequireAuth(pool, authConfig.jwtSecret);
   const allowIngestors = requireRole("analyst", "reviewer", "admin");
+
+  router.get(
+    "/transactions",
+    requireAuth,
+    allowIngestors,
+    async (request, response, next) => {
+      try {
+        const parsed = listTransactionsQuerySchema.safeParse(request.query);
+        if (!parsed.success) {
+          response.status(400).json({ error: "Invalid transaction query parameters" });
+          return;
+        }
+        const items = await transactionRepo.listRecentWithRefs(parsed.data);
+        response.json({ transactions: items, limit: parsed.data.limit ?? 50, offset: parsed.data.offset ?? 0 });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.post(
     "/transactions/ingest",

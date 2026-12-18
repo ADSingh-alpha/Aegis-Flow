@@ -224,9 +224,9 @@ function createMilestone4Harness(options?: { failOnAssessmentInsert?: boolean })
         dedup_key,
         rule_version,
         risk_category,
-        triggered_rules: [],
-        signal_scores: {},
-        explanations: [],
+        triggered_rules: JSON.parse(String(values?.[12] ?? "[]")),
+        signal_scores: JSON.parse(String(values?.[13] ?? "{}")),
+        explanations: JSON.parse(String(values?.[14] ?? "[]")),
       };
       alerts.push(row);
       return { rows: [row], rowCount: 1 };
@@ -312,6 +312,54 @@ function createMilestone4Harness(options?: { failOnAssessmentInsert?: boolean })
       }
       const sliced = Array.from(grouped.values()).slice(offset, offset + limit);
       return { rows: sliced, rowCount: sliced.length };
+    }
+
+    if (text.includes("FROM transactions t") && text.includes("src.external_ref AS source_account_ref")) {
+      const limit = Number(values?.[values.length - 2] ?? 50);
+      const offset = Number(values?.[values.length - 1] ?? 0);
+      const rows = [...transactions]
+        .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))
+        .map((tx) => {
+          const src = accounts.find((a) => a.id === tx.source_account_id)!;
+          const dst = accounts.find((a) => a.id === tx.destination_account_id)!;
+          return {
+            ...tx,
+            source_account_ref: src.external_ref,
+            destination_account_ref: dst.external_ref,
+          };
+        })
+        .slice(offset, offset + limit);
+      return { rows, rowCount: rows.length };
+    }
+
+    if (text.includes("FROM alerts al") && text.includes("supporting_transaction_ids")) {
+      const rows = alerts.map((al) => {
+        const ac = accounts.find((a) => a.id === al.account_id)!;
+        const supportingIds = alertTransactions
+          .filter((at) => at.alert_id === al.id)
+          .map((at) => at.transaction_id);
+        return {
+          internal_id: al.id,
+          alert_code: al.alert_code,
+          account_ref: ac.external_ref,
+          account_name: ac.display_name,
+          associated_amount: al.associated_amount,
+          currency: al.currency,
+          risk_score: al.risk_score,
+          severity: al.severity,
+          pattern_code: al.pattern_code,
+          transaction_count: supportingIds.length,
+          detected_at: al.detected_at,
+          status: al.status,
+          risk_category: al.risk_category,
+          rule_version: al.rule_version,
+          triggered_rules: al.triggered_rules,
+          signal_scores: al.signal_scores,
+          explanations: al.explanations,
+          supporting_transaction_ids: supportingIds,
+        };
+      });
+      return { rows, rowCount: rows.length };
     }
 
     if (text.includes("FROM accounts ac") && text.includes("LEFT JOIN LATERAL")) {
@@ -626,5 +674,48 @@ describe("ACCOUNT GRAPH API (GET /api/graph)", () => {
     expect(graphRes.body.nodes[0]).toHaveProperty("riskScore");
     expect(graphRes.body.nodes[0]).toHaveProperty("riskCategory");
     expect(graphRes.body.nodes[0].advisoryOnly).toBe(true);
+
+    const txRes = await request(app)
+      .get("/api/transactions?limit=10&offset=0")
+      .set("Authorization", `Bearer ${token}`);
+    expect(txRes.status).toBe(200);
+    expect(txRes.body.transactions).toHaveLength(2);
+    expect(txRes.body.transactions[0]).toHaveProperty("sourceAccountRef");
+    expect(txRes.body.transactions[0]).toHaveProperty("destinationAccountRef");
+  });
+
+  it("returns enriched detection metadata on GET /api/alerts", async () => {
+    const { app, token } = createMilestone4Harness();
+    const sequence = [
+      { id: "EVT-AL-1", from: "AC-10482", to: "AC-29017", amt: 5000, ts: "2026-12-18T12:00:00Z" },
+      { id: "EVT-AL-2", from: "AC-29017", to: "AC-55129", amt: 4950, ts: "2026-12-18T12:00:25Z" },
+      { id: "EVT-AL-3", from: "AC-67305", to: "AC-29017", amt: 5000, ts: "2026-12-18T12:01:00Z" },
+      { id: "EVT-AL-4", from: "AC-29017", to: "AC-88214", amt: 4950, ts: "2026-12-18T12:01:20Z" },
+    ];
+    for (const step of sequence) {
+      await request(app)
+        .post("/api/transactions/ingest")
+        .set("Authorization", `Bearer ${token}`)
+        .send({
+          source_event_id: step.id,
+          sender_account: step.from,
+          receiver_account: step.to,
+          amount: step.amt,
+          currency: "USD",
+          occurred_at: step.ts,
+        });
+    }
+
+    const alertsRes = await request(app)
+      .get("/api/alerts")
+      .set("Authorization", `Bearer ${token}`);
+    expect(alertsRes.status).toBe(200);
+    expect(alertsRes.body.length).toBeGreaterThanOrEqual(1);
+    const enriched = alertsRes.body.find((a: { accountId: string }) => a.accountId === "AC-29017");
+    expect(enriched).toBeDefined();
+    expect(enriched.riskCategory).toBeDefined();
+    expect(enriched.ruleVersion).toBeDefined();
+    expect(Array.isArray(enriched.explanations)).toBe(true);
+    expect(Array.isArray(enriched.supportingTransactionIds)).toBe(true);
   });
 });

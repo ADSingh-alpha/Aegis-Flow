@@ -16,6 +16,12 @@ export interface Alert {
   transactionCount: number;
   detectedAt: string;
   status: AlertStatus;
+  riskCategory?: RiskCategory;
+  ruleVersion?: string;
+  triggeredRules?: string[];
+  signalScores?: Partial<SignalScores>;
+  explanations?: string[];
+  supportingTransactionIds?: string[];
 }
 
 export interface Overview {
@@ -44,6 +50,11 @@ export interface TransactionRecord {
   occurredAt: string;
   ingestedAt: string;
   sourceEventId: string;
+}
+
+export interface TransactionWithAccountRefs extends TransactionRecord {
+  sourceAccountRef: string;
+  destinationAccountRef: string;
 }
 
 export interface AuditEventRecord {
