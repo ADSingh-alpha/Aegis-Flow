@@ -34,6 +34,7 @@ The API listens on `http://localhost:4000`; Vite proxies `/api` requests to it.
 
 ```bash
 npm run typecheck
+npm test
 npm run build
 ```
 
