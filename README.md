@@ -66,6 +66,7 @@ npm test
 
 # Typecheck and production build across workspaces
 npm run typecheck
+npm test
 npm run build
 ```
 

@@ -12,6 +12,8 @@ interface NetworkGraphProps {
   selectedAccountId: string | null;
   onSelectAccount: (accountId: string) => void;
   heightClass?: string;
+  isLiveMode?: boolean;
+  emptyMessage?: string;
 }
 
 interface NodeVisual {
@@ -28,6 +30,7 @@ interface NodeVisual {
   shieldMat: THREE.MeshBasicMaterial;
   selectRing: THREE.Mesh;
   selectMat: THREE.MeshBasicMaterial;
+  dropLine: THREE.Line;
   baseY: number;
   hoverAmount: number;
 }
@@ -66,7 +69,7 @@ function createGlowTexture(): THREE.CanvasTexture {
 }
 
 const STATUS_COLORS = {
-  normal: 0x58e3bd,
+  normal: 0x2cf3ff,
   elevated: 0xf3c374,
   frozen: 0xff4d45,
 } as const;
@@ -79,6 +82,8 @@ export default function NetworkGraph({
   selectedAccountId,
   onSelectAccount,
   heightClass = "",
+  isLiveMode = false,
+  emptyMessage,
 }: NetworkGraphProps) {
   const tg = translations[language].graph;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -94,6 +99,7 @@ export default function NetworkGraph({
   const autoRotateRef = useRef(autoRotate);
   const onSelectRef = useRef(onSelectAccount);
   const resetCameraRef = useRef<(() => void) | null>(null);
+  const syncTopologyRef = useRef<(() => void) | null>(null);
 
   nodesRef.current = nodes;
   linksRef.current = links;
@@ -125,7 +131,7 @@ export default function NetworkGraph({
     renderer.toneMappingExposure = 1.15;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0d1520, 0.024);
+    scene.fog = new THREE.FogExp2(0x020713, 0.024);
 
     const camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.1, 120);
     const defaultCamPos = new THREE.Vector3(0, 7.6, 17.8);
@@ -154,7 +160,7 @@ export default function NetworkGraph({
     keyLight.position.set(10, 16, 12);
     scene.add(keyLight);
 
-    const mintFill = new THREE.PointLight(0x58e3bd, 1.6, 36);
+    const mintFill = new THREE.PointLight(0x00d8ff, 1.8, 36);
     mintFill.position.set(-9, 5, 8);
     scene.add(mintFill);
 
@@ -163,13 +169,13 @@ export default function NetworkGraph({
     scene.add(riskRim);
 
     // Cursor-reactive 3D PointLight for specular glass reflections & proximity glow
-    const cursorLight = new THREE.PointLight(0x70f5d0, 0, 15, 1.5);
+    const cursorLight = new THREE.PointLight(0x3af5ff, 0, 15, 1.5);
     scene.add(cursorLight);
 
     // 3D Spatial floor grid & concentric radar rings
     const floorGroup = new THREE.Group();
     floorGroup.position.y = -4.2;
-    const grid = new THREE.GridHelper(28, 28, 0x26444b, 0x16222c);
+    const grid = new THREE.GridHelper(28, 28, 0x0d4575, 0x071a33);
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     gridMaterials.forEach((mat) => {
       mat.transparent = true;
@@ -182,7 +188,7 @@ export default function NetworkGraph({
     [4.2, 8.2, 12.2].forEach((radius, idx) => {
       const ringGeo = new THREE.RingGeometry(radius - 0.03, radius + 0.03, 72);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: idx === 1 ? 0x58e3bd : 0x284352,
+        color: idx === 1 ? 0x00c8ff : 0x0e3b6e,
         transparent: true,
         opacity: idx === 1 ? 0.22 : 0.28,
         side: THREE.DoubleSide,
@@ -205,179 +211,218 @@ export default function NetworkGraph({
     const selectGeo = new THREE.RingGeometry(0.98, 1.1, 40);
     const arrowGeo = new THREE.ConeGeometry(0.13, 0.34, 12);
 
-    // Build 3D Node Meshes (glowing core + outer glass sphere)
+    // Build / incrementally sync 3D Node & Link meshes without tearing down WebGLRenderer
     const nodeVisuals = new Map<string, NodeVisual>();
     const clickableMeshes: THREE.Object3D[] = [];
-
-    nodesRef.current.forEach((node) => {
-      const group = new THREE.Group();
-      group.position.set(node.position[0], node.position[1], node.position[2]);
-
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: STATUS_COLORS[node.status],
-        emissive: STATUS_COLORS[node.status],
-        emissiveIntensity: 0.55,
-        roughness: 0.2,
-        metalness: 0.15,
-      });
-      const core = new THREE.Mesh(sphereGeo, coreMat);
-      group.add(core);
-
-      const glassMat = new THREE.MeshPhysicalMaterial({
-        color: 0xdff6ff,
-        emissive: STATUS_COLORS[node.status],
-        emissiveIntensity: 0.12,
-        roughness: 0.08,
-        metalness: 0.05,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-        reflectivity: 1.0,
-        transparent: true,
-        opacity: 0.34,
-        depthWrite: false,
-      });
-      const glassShell = new THREE.Mesh(glassShellGeo, glassMat);
-      glassShell.userData = { accountId: node.id };
-      clickableMeshes.push(glassShell);
-      group.add(glassShell);
-
-      // Soft radial glow sprite ONLY visible on suspicious (elevated/frozen) nodes
-      const glowMat = new THREE.SpriteMaterial({
-        map: glowTexture,
-        color: STATUS_COLORS[node.status],
-        transparent: true,
-        opacity: node.status === "normal" ? 0 : 0.72,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const glowSprite = new THREE.Sprite(glowMat);
-      glowSprite.scale.set(2.9, 2.9, 1);
-      glowSprite.visible = node.status !== "normal";
-      group.add(glowSprite);
-
-      // Suspicious-only rotating glow ring
-      const haloMat = new THREE.MeshBasicMaterial({
-        color: STATUS_COLORS[node.status],
-        transparent: true,
-        opacity: node.status === "normal" ? 0 : 0.65,
-      });
-      const halo = new THREE.Mesh(haloGeo, haloMat);
-      halo.rotation.x = Math.PI / 2.4;
-      halo.visible = node.status !== "normal";
-      group.add(halo);
-
-      const shieldMat = new THREE.MeshBasicMaterial({
-        color: 0xff4d45,
-        wireframe: true,
-        transparent: true,
-        opacity: 0,
-      });
-      const shield = new THREE.Mesh(shieldGeo, shieldMat);
-      group.add(shield);
-
-      const selectMat = new THREE.MeshBasicMaterial({
-        color: 0xe8f3ff,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-      });
-      const selectRing = new THREE.Mesh(selectGeo, selectMat);
-      group.add(selectRing);
-
-      // Faint vertical drop line to 3D floor so node elevation is unmistakable
-      const dropGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(0, -0.5, 0),
-        new THREE.Vector3(0, -4.2 - node.position[1], 0),
-      ]);
-      const dropMat = new THREE.LineBasicMaterial({
-        color: 0x263a47,
-        transparent: true,
-        opacity: 0.35,
-      });
-      const dropLine = new THREE.Line(dropGeo, dropMat);
-      group.add(dropLine);
-
-      scene.add(group);
-      nodeVisuals.set(node.id, {
-        group,
-        core,
-        coreMat,
-        glassShell,
-        glassMat,
-        glowSprite,
-        glowMat,
-        halo,
-        haloMat,
-        shield,
-        shieldMat,
-        selectRing,
-        selectMat,
-        baseY: node.position[1],
-        hoverAmount: 0,
-      });
-    });
-
-    // Build 3D Glowing Curved Conduit Tubes + Directional Flow Arrows
-    const nodePosMap = new Map(
-      nodesRef.current.map((n) => [n.id, new THREE.Vector3(n.position[0], n.position[1], n.position[2])]),
-    );
     const linkVisuals: LinkVisual[] = [];
 
-    linksRef.current.forEach((link) => {
-      const start = nodePosMap.get(link.from);
-      const end = nodePosMap.get(link.to);
-      if (!start || !end) return;
-
-      const mid = start.clone().add(end).multiplyScalar(0.5);
-      mid.y += link.kind === "layering" ? 1.5 : 0.8;
-
-      const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-      const tubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.032 : 0.02, 8, false);
-      const tubeMat = new THREE.MeshBasicMaterial({
-        color: link.kind === "layering" ? 0xf3a952 : 0x3b8694,
-        transparent: true,
-        opacity: link.active ? 0.78 : 0.08,
+    const clearTopologyMeshes = () => {
+      clickableMeshes.length = 0;
+      nodeVisuals.forEach((nv) => {
+        scene.remove(nv.group);
+        nv.coreMat.dispose();
+        nv.glassMat.dispose();
+        nv.glowMat.dispose();
+        nv.haloMat.dispose();
+        nv.shieldMat.dispose();
+        nv.selectMat.dispose();
+        nv.dropLine.geometry.dispose();
+        if (Array.isArray(nv.dropLine.material)) {
+          nv.dropLine.material.forEach((m) => m.dispose());
+        } else {
+          nv.dropLine.material.dispose();
+        }
       });
-      const tube = new THREE.Mesh(tubeGeo, tubeMat);
-      scene.add(tube);
+      nodeVisuals.clear();
 
-      const glowTubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.09 : 0.055, 8, false);
-      const glowTubeMat = new THREE.MeshBasicMaterial({
-        color: link.kind === "layering" ? 0xff9f45 : 0x58e3bd,
-        transparent: true,
-        opacity: link.active ? 0.18 : 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+      linkVisuals.forEach((lv) => {
+        scene.remove(lv.tube);
+        scene.remove(lv.glowTube);
+        lv.arrows.forEach((arrow) => scene.remove(arrow));
+        lv.tube.geometry.dispose();
+        lv.tubeMat.dispose();
+        lv.glowTube.geometry.dispose();
+        lv.glowTubeMat.dispose();
+        lv.arrowMat.dispose();
       });
-      const glowTube = new THREE.Mesh(glowTubeGeo, glowTubeMat);
-      glowTube.visible = link.active;
-      scene.add(glowTube);
+      linkVisuals.length = 0;
+    };
 
-      const arrowMat = new THREE.MeshBasicMaterial({
-        color: link.kind === "layering" ? 0xff9f43 : 0x67f0ca,
-        transparent: true,
-        opacity: link.active ? 0.96 : 0,
+    const syncTopology = () => {
+      clearTopologyMeshes();
+
+      nodesRef.current.forEach((node) => {
+        const group = new THREE.Group();
+        group.position.set(node.position[0], node.position[1], node.position[2]);
+
+        const coreMat = new THREE.MeshStandardMaterial({
+          color: STATUS_COLORS[node.status],
+          emissive: STATUS_COLORS[node.status],
+          emissiveIntensity: 0.55,
+          roughness: 0.2,
+          metalness: 0.15,
+        });
+        const core = new THREE.Mesh(sphereGeo, coreMat);
+        group.add(core);
+
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: 0xdff6ff,
+          emissive: STATUS_COLORS[node.status],
+          emissiveIntensity: 0.12,
+          roughness: 0.08,
+          metalness: 0.05,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.06,
+          reflectivity: 1.0,
+          transparent: true,
+          opacity: 0.34,
+          depthWrite: false,
+        });
+        const glassShell = new THREE.Mesh(glassShellGeo, glassMat);
+        glassShell.userData = { accountId: node.id };
+        clickableMeshes.push(glassShell);
+        group.add(glassShell);
+
+        // Soft radial glow sprite ONLY visible on suspicious (elevated/frozen) nodes
+        const glowMat = new THREE.SpriteMaterial({
+          map: glowTexture,
+          color: STATUS_COLORS[node.status],
+          transparent: true,
+          opacity: node.status === "normal" ? 0 : 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const glowSprite = new THREE.Sprite(glowMat);
+        glowSprite.scale.set(2.9, 2.9, 1);
+        glowSprite.visible = node.status !== "normal";
+        group.add(glowSprite);
+
+        // Suspicious-only rotating glow ring
+        const haloMat = new THREE.MeshBasicMaterial({
+          color: STATUS_COLORS[node.status],
+          transparent: true,
+          opacity: node.status === "normal" ? 0 : 0.65,
+        });
+        const halo = new THREE.Mesh(haloGeo, haloMat);
+        halo.rotation.x = Math.PI / 2.4;
+        halo.visible = node.status !== "normal";
+        group.add(halo);
+
+        const shieldMat = new THREE.MeshBasicMaterial({
+          color: 0xff4d45,
+          wireframe: true,
+          transparent: true,
+          opacity: 0,
+        });
+        const shield = new THREE.Mesh(shieldGeo, shieldMat);
+        group.add(shield);
+
+        const selectMat = new THREE.MeshBasicMaterial({
+          color: 0xe8f3ff,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+        });
+        const selectRing = new THREE.Mesh(selectGeo, selectMat);
+        group.add(selectRing);
+
+        // Faint vertical drop line to 3D floor so node elevation is unmistakable
+        const dropGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, -0.5, 0),
+          new THREE.Vector3(0, -4.2 - node.position[1], 0),
+        ]);
+        const dropMat = new THREE.LineBasicMaterial({
+          color: 0x263a47,
+          transparent: true,
+          opacity: 0.35,
+        });
+        const dropLine = new THREE.Line(dropGeo, dropMat);
+        group.add(dropLine);
+
+        scene.add(group);
+        nodeVisuals.set(node.id, {
+          group,
+          core,
+          coreMat,
+          glassShell,
+          glassMat,
+          glowSprite,
+          glowMat,
+          halo,
+          haloMat,
+          shield,
+          shieldMat,
+          selectRing,
+          selectMat,
+          dropLine,
+          baseY: node.position[1],
+          hoverAmount: 0,
+        });
       });
 
-      const arrows: THREE.Mesh[] = [];
-      for (let i = 0; i < 2; i++) {
-        const arrow = new THREE.Mesh(arrowGeo, arrowMat);
-        arrow.visible = link.active;
-        scene.add(arrow);
-        arrows.push(arrow);
-      }
+      const nodePosMap = new Map(
+        nodesRef.current.map((n) => [n.id, new THREE.Vector3(n.position[0], n.position[1], n.position[2])]),
+      );
 
-      linkVisuals.push({
-        tube,
-        tubeMat,
-        glowTube,
-        glowTubeMat,
-        curve,
-        arrows,
-        arrowMat,
-        link,
+      linksRef.current.forEach((link) => {
+        const start = nodePosMap.get(link.from);
+        const end = nodePosMap.get(link.to);
+        if (!start || !end) return;
+
+        const mid = start.clone().add(end).multiplyScalar(0.5);
+        mid.y += link.kind === "layering" ? 1.5 : 0.8;
+
+        const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+        const tubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.032 : 0.02, 8, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
+          color: link.kind === "layering" ? 0xf3a952 : 0x138dff,
+          transparent: true,
+          opacity: link.active ? 0.78 : 0.08,
+        });
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        scene.add(tube);
+
+        const glowTubeGeo = new THREE.TubeGeometry(curve, 32, link.kind === "layering" ? 0.09 : 0.055, 8, false);
+        const glowTubeMat = new THREE.MeshBasicMaterial({
+          color: link.kind === "layering" ? 0xff9f45 : 0x2cf3ff,
+          transparent: true,
+          opacity: link.active ? 0.18 : 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const glowTube = new THREE.Mesh(glowTubeGeo, glowTubeMat);
+        glowTube.visible = link.active;
+        scene.add(glowTube);
+
+        const arrowMat = new THREE.MeshBasicMaterial({
+          color: link.kind === "layering" ? 0xff9f43 : 0x4ef5ff,
+          transparent: true,
+          opacity: link.active ? 0.96 : 0,
+        });
+
+        const arrows: THREE.Mesh[] = [];
+        for (let i = 0; i < 2; i++) {
+          const arrow = new THREE.Mesh(arrowGeo, arrowMat);
+          arrow.visible = link.active;
+          scene.add(arrow);
+          arrows.push(arrow);
+        }
+
+        linkVisuals.push({
+          tube,
+          tubeMat,
+          glowTube,
+          glowTubeMat,
+          curve,
+          arrows,
+          arrowMat,
+          link,
+        });
       });
-    });
+    };
+
+    syncTopologyRef.current = syncTopology;
+    syncTopology();
 
     // Raycasting for clicking 3D nodes & cursor-proximity 3D glow
     const raycaster = new THREE.Raycaster();
@@ -606,11 +651,11 @@ export default function NetworkGraph({
           lv.arrowMat.color.setHex(hasFrozenEndpoint ? 0xff7069 : 0xffca6b);
           lv.arrowMat.opacity = 0.98;
         } else {
-          lv.tubeMat.color.setHex(0x36808f);
+          lv.tubeMat.color.setHex(0x138dff);
           lv.tubeMat.opacity = modeRef.current === "attack" ? 0.32 : 0.62;
-          lv.glowTubeMat.color.setHex(0x58e3bd);
+          lv.glowTubeMat.color.setHex(0x2cf3ff);
           lv.glowTubeMat.opacity = modeRef.current === "attack" ? 0.08 : 0.16;
-          lv.arrowMat.color.setHex(0x67f0ca);
+          lv.arrowMat.color.setHex(0x4ef5ff);
           lv.arrowMat.opacity = 0.92;
         }
 
@@ -669,24 +714,19 @@ export default function NetworkGraph({
       arrowGeo.dispose();
       ringGeometries.forEach((g) => g.dispose());
       ringMaterials.forEach((m) => m.dispose());
-      nodeVisuals.forEach((nv) => {
-        nv.coreMat.dispose();
-        nv.glassMat.dispose();
-        nv.glowMat.dispose();
-        nv.haloMat.dispose();
-        nv.shieldMat.dispose();
-        nv.selectMat.dispose();
-      });
-      linkVisuals.forEach((lv) => {
-        lv.tube.geometry.dispose();
-        lv.tubeMat.dispose();
-        lv.glowTube.geometry.dispose();
-        lv.glowTubeMat.dispose();
-        lv.arrowMat.dispose();
-      });
+      clearTopologyMeshes();
+      syncTopologyRef.current = null;
       renderer.dispose();
     };
   }, []);
+
+  const topologyKey = `${nodes
+    .map((n) => `${n.id}@${n.position[0]},${n.position[1]},${n.position[2]}`)
+    .join("|")}::${links.map((l) => l.id).join("|")}`;
+
+  useEffect(() => {
+    syncTopologyRef.current?.();
+  }, [topologyKey]);
 
   const frozenCount = nodes.filter((n) => n.status === "frozen").length;
   const activeEdges = links.filter((l) => l.active).length;
@@ -752,15 +792,22 @@ export default function NetworkGraph({
       </div>
 
       {renderError && <p className="webgl-error" role="status">{renderError}</p>}
+      {!renderError && nodes.length === 0 && (
+        <p className="webgl-error" role="status">
+          {emptyMessage ?? (language === "hi" ? "ग्राफ़ के लिए कोई खाता डेटा नहीं मिला।" : "No account network nodes available.")}
+        </p>
+      )}
 
       <div className="network-legend" aria-label="Network graph legend">
         <span><i className="legend-dot mint" /> {tg.legendNormal}</span>
-        <span><i className="legend-dot amber" /> {tg.legendFlagged}</span>
-        <span><i className="legend-dot critical-dot" /> {tg.legendFrozen}</span>
+        <span><i className="legend-dot amber" /> {isLiveMode ? (language === "hi" ? "सलाहकार उच्च जोखिम" : "Advisory High Risk") : tg.legendFlagged}</span>
+        {!isLiveMode && <span><i className="legend-dot critical-dot" /> {tg.legendFrozen}</span>}
         <span><i className="legend-arrow">→</i> {tg.legendHop}</span>
       </div>
       <span className="network-node-count">
-        {tg.statsLine(nodes.length, activeEdges, frozenCount)}
+        {isLiveMode
+          ? `${nodes.length} ${language === "hi" ? "खाते" : "accounts"} · ${activeEdges} ${language === "hi" ? "कनेक्शन" : "edges"}`
+          : tg.statsLine(nodes.length, activeEdges, frozenCount)}
       </span>
     </div>
   );
