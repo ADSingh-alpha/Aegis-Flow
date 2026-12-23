@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c cyan,green \"npm:dev --workspace @aegis-flow/api\" \"npm:dev --workspace @aegis-flow/web\"",
     "build": "npm run build --workspace @aegis-flow/api && npm run build --workspace @aegis-flow/web",
-    "test": "npm run test --workspace @aegis-flow/api",
-    "typecheck": "npm run typecheck --workspace @aegis-flow/api && npm run typecheck --workspace @aegis-flow/web"
+    "typecheck": "npm run typecheck --workspace @aegis-flow/api && npm run typecheck --workspace @aegis-flow/web",
+    "test": "npm test --workspace @aegis-flow/api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
